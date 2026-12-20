@@ -47,8 +47,8 @@ How it is built: Supabase Auth and Postgres, used only from the serverless funct
 Setup:
 
 1. Create a Supabase project (pick an EU region), then Project Settings → API Keys: copy the project URL, the publishable key and the secret key.
-2. SQL Editor → paste `supabase/schema.sql` → Run.
-3. Authentication → URL Configuration: set Site URL to your site and add `https://<site>/accedi` under Redirect URLs (confirmation and reset links come back there). Authentication → Providers → Email: keep "Confirm email" on. Supabase's built-in email sender is limited to a few messages an hour: for real traffic add your own SMTP under Authentication → SMTP.
+2. SQL Editor → paste `supabase/schema.sql` → Run (Supabase warns about "destructive operations": those are the `drop trigger if exists` lines for the script's own objects). When creating the project, leaving "Grant API access to new tables automatically" off is fine: the script grants the server what it needs.
+3. Authentication → URL Configuration: set Site URL to your site and add `https://<site>/accedi**` under Redirect URLs (confirmation and reset links come back there with a query string, so the `**` matters). Authentication → Providers → Email: keep "Confirm email" on. Supabase's built-in email sender is limited to a few messages an hour: for real traffic add your own SMTP under Authentication → SMTP.
 4. Vercel → Environment Variables: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`. Redeploy.
 5. Create your account on the site, confirm the email, then in the SQL Editor run `update public.profiles set role = 'admin' where lower(email) = lower('your@email');`. Reload `/admin`. From the Utenti tab you can make other people boosters.
 

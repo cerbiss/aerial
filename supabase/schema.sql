@@ -106,6 +106,11 @@ alter table public.orders       enable row level security;
 alter table public.order_events enable row level security;
 revoke all on public.profiles, public.orders, public.order_events from anon, authenticated;
 
+-- The functions use the secret key (the service_role). Projects created with "Grant API access to new
+-- tables automatically" switched off (recommended) give it nothing by default, so grant it explicitly.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.profiles, public.orders, public.order_events to service_role;
+
 -- ---------- your own account becomes the first admin ----------
 -- 1. Create your account on the site (Accedi → Crea account) and confirm the email.
 -- 2. Run this line once, with your email, in the SQL Editor:
