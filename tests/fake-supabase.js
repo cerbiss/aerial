@@ -123,7 +123,7 @@ class FakeSupabase {
   // ---------- PostgREST ----------
   match(row, params) {
     for (const [col, spec] of params) {
-      if (['select', 'order', 'limit', 'on_conflict'].includes(col)) continue;
+      if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(col)) continue;
       const dot = spec.indexOf('.'), op = spec.slice(0, dot), val = spec.slice(dot + 1);
       const cell = row[col] === null || row[col] === undefined ? 'null' : String(row[col]);
       if (op === 'eq') { if (cell !== val) return false; }
@@ -153,7 +153,9 @@ class FakeSupabase {
         const [col, dir] = order.split('.');
         list = [...list].sort((a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * (dir === 'desc' ? -1 : 1));
       }
-      if (u.searchParams.get('limit')) list = list.slice(0, Number(u.searchParams.get('limit')));
+      const from = Number(u.searchParams.get('offset') || 0);
+      if (u.searchParams.get('limit')) list = list.slice(from, from + Number(u.searchParams.get('limit')));
+      else if (from) list = list.slice(from);
       return res(200, list.map(r => this.project(r, select)));
     }
     if (method === 'POST') {
