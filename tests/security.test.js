@@ -38,7 +38,7 @@ function world(opts) {
   const fake = new FakeSupabase(opts).install();
   const w = { fake, discord: [] };
   fake.other = async (url, init = {}) => {
-    if (url.startsWith('https://discord.test')) { w.discord.push(JSON.parse(init.body).content); return res(204, null); }
+    if (new URL(url).hostname === 'discord.test') { w.discord.push(JSON.parse(init.body).content); return res(204, null); }
     if (url.endsWith('/v1/checkout/sessions')) return res(200, { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
     return res(404, { error: 'unmocked ' + url });
   };
