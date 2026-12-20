@@ -5,8 +5,13 @@
 const env = k => process.env[k] || '';
 const { timedFetch } = require('./net.js');
 
+// The address the site links back to (payment return pages, the links in confirmation and reset emails).
+// In production it never comes from a request header: a forged Host or X-Forwarded-Host must not be able
+// to steer a reset link or a payment return somewhere else. Order: SITE_URL if set, else the project's own
+// production domain (Vercel provides it), else, for local runs and previews, the request's host.
 function siteUrl(req) {
   if (env('SITE_URL')) return env('SITE_URL').replace(/\/+$/, '');
+  if (env('VERCEL_ENV') === 'production' && /^[a-z0-9.-]+$/i.test(env('VERCEL_PROJECT_PRODUCTION_URL'))) return `https://${env('VERCEL_PROJECT_PRODUCTION_URL')}`;
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   return `https://${host}`;
 }

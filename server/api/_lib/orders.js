@@ -25,6 +25,13 @@ async function event(orderId, actorId, type, data = {}) {
   catch (e) { console.error('[order_events]', e); }   // the history must never block the money
 }
 
+// Who changed whose role or suspension (public.audit_log: the server can add rows, never edit or delete them).
+// A failure is logged, not thrown: a missing log line must not stop an admin from suspending an account.
+async function audit(actorId, action, targetId, data = {}) {
+  try { await db.insert('audit_log', { actor_id: actorId || null, action, target_id: targetId || null, data }); }
+  catch (e) { console.error('[audit_log]', e); }
+}
+
 async function getOrder(id) {
   need(db.isUuid(id), 400, 'Ordine non valido.');
   const [o] = await db.select('orders', { id: eq(id), select: '*', limit: '1' });
@@ -133,8 +140,10 @@ async function setRole(actor, userId, role) {
   need(db.isUuid(userId), 400, 'Utente non valido.');
   need(ROLES.includes(role), 400, 'Ruolo non valido.');
   need(userId !== actor.id, 400, 'Non puoi cambiare il tuo stesso ruolo.');
+  const [before] = await db.select('profiles', { id: eq(userId), select: 'role', limit: '1' });
   const [row] = await db.update('profiles', { id: eq(userId) }, { role });
   need(row, 404, 'Utente non trovato.');
+  await audit(actor.id, 'set_role', userId, { from: before ? before.role : null, to: role });
   return row;
 }
 
@@ -143,6 +152,7 @@ async function setBanned(actor, userId, banned) {
   need(userId !== actor.id, 400, 'Non puoi sospendere te stesso.');
   const [row] = await db.update('profiles', { id: eq(userId) }, { banned: !!banned });
   need(row, 404, 'Utente non trovato.');
+  await audit(actor.id, 'set_banned', userId, { banned: !!banned });
   return row;
 }
 

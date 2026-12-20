@@ -21,3 +21,14 @@ test('a wrong key fails loudly instead of writing an empty backup', async () => 
   new FakeSupabase().install();
   await assert.rejects(exportAll({ url: 'https://fake.supabase.co', key: 'nope' }), /profiles: the database answered 401/);
 });
+
+test('the audit log is exported when it exists, and skipped (not an error) on a database that has not got it yet', async () => {
+  const fake = new FakeSupabase().install();
+  const id = fake.addUser({ email: 'a@example.com', name: 'a' });
+  fake.tables.audit_log.push({ id: 1, actor_id: id, action: 'set_role', target_id: id, data: {} });
+  assert.equal((await exportAll({ url: 'https://fake.supabase.co', key: 'sb_secret_test' })).tables.audit_log.length, 1);
+  delete fake.tables.audit_log;   // an older database: the table is missing (404)
+  const out = await exportAll({ url: 'https://fake.supabase.co', key: 'sb_secret_test' });
+  assert.deepEqual(out.tables.audit_log, []);
+  assert.equal(out.tables.profiles.length, 1);
+});

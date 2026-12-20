@@ -6,17 +6,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TABLES = [['profiles', 'created_at'], ['orders', 'number'], ['order_events', 'id']];
+// the third value marks a table older installs may not have yet (the audit log arrived with the security update)
+const TABLES = [['profiles', 'created_at'], ['orders', 'number'], ['order_events', 'id'], ['audit_log', 'id', 'optional']];
 
 async function exportAll({ url, key, fetchFn = fetch, pageSize = 1000 }) {
   const out = { exported_at: new Date().toISOString(), tables: {} };
-  for (const [table, order] of TABLES) {
+  for (const [table, order, optional] of TABLES) {
     const rows = [];
     for (let offset = 0, pages = 0; ; offset += pageSize) {
       if (++pages > 10000) throw new Error(`${table}: more than 10000 pages, stopping`);   // never loop forever on a misbehaving server
       const r = await fetchFn(`${url}/rest/v1/${table}?select=*&order=${order}.asc&limit=${pageSize}&offset=${offset}`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000),
       });
+      if (r.status === 404 && optional && offset === 0) break;   // not created yet: nothing to export
       if (!r.ok) throw new Error(`${table}: the database answered ${r.status}`);
       const page = await r.json();
       rows.push(...page);

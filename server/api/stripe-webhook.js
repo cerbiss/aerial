@@ -5,12 +5,21 @@ const { readRaw, notify, send, siteUrl } = require('./_lib/pay.js');
 const db = require('./_lib/db.js');
 const orders = require('./_lib/orders.js');
 
+// The header looks like  t=1700000000,v1=<hex>,v1=<hex>  (Stripe sends two v1 values for a while after
+// the signing secret is rolled, one per secret): the event is genuine if any of them matches.
 function verify(raw, header, secret, toleranceSec = 300) {
-  const parts = Object.fromEntries(String(header || '').split(',').map(p => p.split('=')).filter(p => p.length === 2));
-  const t = Number(parts.t), sig = parts.v1 || '';
-  if (!t || !sig || Math.abs(Date.now() / 1000 - t) > toleranceSec) return false;
-  const expected = crypto.createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex');
-  return sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  let t = 0;
+  const sigs = [];
+  for (const part of String(header || '').split(',')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    if (k === 't') t = Number(v);
+    else if (k === 'v1' && v) sigs.push(v);
+  }
+  if (!t || !sigs.length || Math.abs(Date.now() / 1000 - t) > toleranceSec) return false;
+  const expected = Buffer.from(crypto.createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex'));
+  return sigs.some(sig => sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), expected));
 }
 
 module.exports = async (req, res) => {
@@ -28,7 +37,20 @@ module.exports = async (req, res) => {
     if (db.configured() && db.isUuid(md.order_id)) {
       tracked = true;
       try {
-        row = await orders.markAuthorized({ id: `eq.${md.order_id}` }, { stripe_session_id: s.id, stripe_payment_intent: s.payment_intent || null });
+        // Only the amount we priced counts as the hold for this order: the order moves on when Stripe's total
+        // equals the order's, in the same currency. Anything else stays "pending" and is flagged below.
+        const sameCurrency = !s.currency || String(s.currency).toLowerCase() === 'eur';
+        if (sameCurrency && Number.isInteger(s.amount_total)) {
+          row = await orders.markAuthorized({ id: `eq.${md.order_id}`, amount_cents: `eq.${s.amount_total}` },
+            { stripe_session_id: s.id, stripe_payment_intent: s.payment_intent || null });
+        }
+        if (!row) {
+          const [o] = await db.select('orders', { id: `eq.${md.order_id}`, select: 'id,number,status,amount_cents', limit: '1' });
+          if (o && o.status === 'pending') {   // not a retry (a retry finds it already authorized): the totals disagree
+            console.error('[CRITICAL] Stripe session does not match its order', { order: o.id, expected: o.amount_cents, got: s.amount_total, currency: s.currency, session: s.id });
+            await notify(`⚠️ ORDINE #${o.number}: il pagamento Stripe (${s.id}) non corrisponde all'ordine (atteso ${(o.amount_cents / 100).toFixed(2)} €, ricevuto ${Number.isInteger(s.amount_total) ? (s.amount_total / 100).toFixed(2) : '?'} ${String(s.currency || '').toUpperCase()}). Controllalo su Stripe prima di assegnarlo.`);
+          }
+        }
       } catch (e) {
         console.error('[stripe-webhook] order update failed', e);
         return send(res, 500, { error: 'order update failed' });   // Stripe retries a failed webhook for days
