@@ -206,11 +206,11 @@ test('admins manage roles and suspensions; never their own; nothing outside the 
   assert.equal((await adminPost(w, { action: 'nuke' })).status, 400);
 });
 
-test('the booster list holds only active boosters', async () => {
+test('the booster list holds active boosters and admins, never customers or suspended people', async () => {
   const w = world();
   w.fake.addUser({ email: 'gone@example.com', role: 'booster', banned: true });
   const r = await call(admin, { url: '/api/admin?view=boosters', cookie: w.as(w.admin) });
-  assert.deepEqual(r.json.boosters.map(b => b.display_name), ['Ace']);
+  assert.deepEqual(r.json.boosters.map(b => [b.display_name, b.role]), [['Ace', 'booster'], ['Boss', 'admin']]);
 });
 
 // ---------------- checkout with an account ----------------
@@ -321,6 +321,20 @@ test('assign: only active boosters, only orders that are paid and not yet charge
   assert.equal((await adminPost(w, { action: 'assign', order_id: paid.id, booster_id: other })).status, 200);   // the admin can change their mind
   assert.equal(paid.booster_id, other);
   w.fake.profile(other).banned = true;
+  assert.equal((await adminPost(w, { action: 'assign', order_id: paid.id, booster_id: other })).status, 400);
+});
+
+test('assign: an admin can take the order themselves and then sees it under their own account', async () => {
+  const w = world();
+  const paid = w.fake.addOrder({ user_id: w.customer, status: 'authorized', epic: 'FlyingPlayer' });
+  assert.equal((await adminPost(w, { action: 'assign', order_id: paid.id, booster_id: w.admin })).status, 200);
+  assert.equal(paid.status, 'assigned'); assert.equal(paid.booster_id, w.admin);
+  const r = await call(account, { cookie: w.as(w.admin) });
+  assert.deepEqual(r.json.assigned.map(o => o.id), [paid.id]);
+  w.fake.profile(w.admin).banned = true;                                           // a suspended admin is not a valid pick anyway
+  assert.equal((await call(admin, { url: '/api/admin?view=boosters', cookie: w.as(w.admin) })).status, 403);
+  w.fake.profile(w.admin).banned = false;
+  const other = w.fake.addUser({ email: 'boss2@example.com', role: 'admin', name: 'Boss Two', banned: true });
   assert.equal((await adminPost(w, { action: 'assign', order_id: paid.id, booster_id: other })).status, 400);
 });
 
