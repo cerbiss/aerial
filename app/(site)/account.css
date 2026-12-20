@@ -119,3 +119,14 @@ tr.banned td.who b{text-decoration:line-through;color:var(--graphite)}
   .order .acts .sel{width:100%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* footer and legal pages */
+.site-foot{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;padding:28px 16px 40px;font-size:.875rem}
+.site-foot a{color:var(--graphite);text-decoration:underline;text-underline-offset:3px}
+.legal{width:min(760px,100%);margin:32px auto 0;padding:0 clamp(16px,4vw,24px)}
+.legal .card{padding:clamp(20px,4vw,36px)}
+.legal h1{margin-bottom:6px}
+.legal h2{margin:28px 0 8px;font-size:1.15rem}
+.legal p,.legal li{text-wrap:pretty}
+.legal ul{padding-left:1.2em;margin:0 0 12px}
+.legal .updated{color:var(--graphite);font-size:.875rem;margin-bottom:20px}
