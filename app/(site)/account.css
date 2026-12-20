@@ -130,3 +130,5 @@ tr.banned td.who b{text-decoration:line-through;color:var(--graphite)}
 .legal p,.legal li{text-wrap:pretty}
 .legal ul{padding-left:1.2em;margin:0 0 12px}
 .legal .updated{color:var(--graphite);font-size:.875rem;margin-bottom:20px}
+.legal-missing{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#FFF4E5;box-shadow:inset 0 0 0 1px #F2C98A;color:#7A4A00;font-size:.9rem}
+.legal-who{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--studio);line-height:1.6}
