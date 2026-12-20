@@ -3,6 +3,7 @@
 // No SDK: plain fetch, like the payment code.
 
 const env = k => process.env[k] || '';
+const { timedFetch } = require('./net.js');
 
 class DbError extends Error {
   constructor(status, detail) { super(`database ${status}: ${detail}`); this.status = status; }
@@ -25,7 +26,7 @@ function headers(prefer) {
 
 async function rest(method, table, { query, body, prefer } = {}) {
   const qs = query ? new URLSearchParams(query).toString() : '';
-  const r = await fetch(`${baseUrl()}/rest/v1/${table}${qs ? `?${qs}` : ''}`, {
+  const r = await timedFetch(`${baseUrl()}/rest/v1/${table}${qs ? `?${qs}` : ''}`, {
     method,
     headers: headers(prefer),
     body: body === undefined ? undefined : JSON.stringify(body),

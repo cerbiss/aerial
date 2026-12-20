@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const P = require('../pricing.js');
-const { buildOrder, OrderError } = require('../api/_lib/order.js');
+const P = require('../lib/pricing.js');
+const { buildOrder, OrderError } = require('../server/api/_lib/order.js');
 
 const ok = { email: 'player@example.com', epic: 'Player One', consent: true, method: 'stripe' };
 const boost = (o = {}) => ({ ...ok, order: { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [], ...o } });
@@ -66,7 +66,7 @@ test('checkout → Stripe session with a manual-capture hold for the server-side
   const calls = [];
   global.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/x' }) }; };
   const res = mockRes();
-  await require('../api/checkout.js')(req({ ...boost(), order: { ...boost().order, price: 1 } }), res);
+  await require('../server/api/checkout.js')(req({ ...boost(), order: { ...boost().order, price: 1 } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(JSON.parse(res.body).url, 'https://checkout.stripe.com/c/pay/x');
   const form = new URLSearchParams(calls[0].init.body.toString());
@@ -85,7 +85,7 @@ test('checkout → PayPal order with intent AUTHORIZE', async () => {
     return { ok: true, json: async () => ({ links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=ABC' }] }) };
   };
   const res = mockRes();
-  await require('../api/checkout.js')(req({ ...boost(), method: 'paypal' }), res);
+  await require('../server/api/checkout.js')(req({ ...boost(), method: 'paypal' }), res);
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(calls[1].init.body);
   assert.equal(body.intent, 'AUTHORIZE');
@@ -95,16 +95,16 @@ test('checkout → PayPal order with intent AUTHORIZE', async () => {
 
 test('checkout answers 400 with a readable message on bad input, 405 on GET', async () => {
   let res = mockRes();
-  await require('../api/checkout.js')(req({ ...boost(), email: 'x' }), res);
+  await require('../server/api/checkout.js')(req({ ...boost(), email: 'x' }), res);
   assert.equal(res.statusCode, 400);
   assert.match(JSON.parse(res.body).error, /email/);
   res = mockRes();
-  await require('../api/checkout.js')({ method: 'GET', headers: {} }, res);
+  await require('../server/api/checkout.js')({ method: 'GET', headers: {} }, res);
   assert.equal(res.statusCode, 405);
 });
 
 test('Stripe webhook signature check', () => {
-  const { verify } = require('../api/stripe-webhook.js');
+  const { verify } = require('../server/api/stripe-webhook.js');
   const raw = '{"type":"x"}', t = Math.floor(Date.now() / 1000);
   const sig = crypto.createHmac('sha256', 'whsec_1').update(`${t}.${raw}`).digest('hex');
   assert.ok(verify(raw, `t=${t},v1=${sig}`, 'whsec_1'));

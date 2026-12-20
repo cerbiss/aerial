@@ -9,6 +9,7 @@ const { send } = require('./pay.js');
 const { parseCookies, sessionCookies, clearCookies, COOKIE_AT, COOKIE_RT } = require('./http.js');
 
 const env = k => process.env[k] || '';
+const { timedFetch } = require('./net.js');
 
 class AuthError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code || ''; }
@@ -18,7 +19,7 @@ async function gotrue(path, { method = 'POST', body, token, query } = {}) {
   const qs = query ? `?${new URLSearchParams(query)}` : '';
   const headers = { apikey: env('SUPABASE_PUBLISHABLE_KEY'), 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const r = await fetch(`${env('SUPABASE_URL').replace(/\/+$/, '')}/auth/v1${path}${qs}`, {
+  const r = await timedFetch(`${env('SUPABASE_URL').replace(/\/+$/, '')}/auth/v1${path}${qs}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
   const d = await r.json().catch(() => ({}));

@@ -11,12 +11,12 @@ process.env.STRIPE_WEBHOOK_SECRET = 'whsec_t';
 process.env.PAYPAL_CLIENT_ID = 'id'; process.env.PAYPAL_CLIENT_SECRET = 'secret';
 process.env.ORDER_WEBHOOK_URL = 'https://discord.test/hook';
 
-const auth = require('../api/auth.js');
-const account = require('../api/account.js');
-const admin = require('../api/admin.js');
-const checkout = require('../api/checkout.js');
-const webhook = require('../api/stripe-webhook.js');
-const paypalReturn = require('../api/paypal-return.js');
+const auth = require('../server/api/auth.js');
+const account = require('../server/api/account.js');
+const admin = require('../server/api/admin.js');
+const checkout = require('../server/api/checkout.js');
+const webhook = require('../server/api/stripe-webhook.js');
+const paypalReturn = require('../server/api/paypal-return.js');
 
 function mockRes() {
   return { statusCode: 0, headers: {}, body: '', setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(b = '') { this.body = b; } };

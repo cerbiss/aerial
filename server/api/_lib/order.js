@@ -1,6 +1,6 @@
 // Validates a checkout request from the browser and prices it on the server.
 // Everything here is untrusted input: only known keys, bounded strings, prices from pricing.js.
-const P = require('../../pricing.js');
+const P = require('../../../lib/pricing.js');
 
 const has = (obj, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k);
 

@@ -3,6 +3,7 @@
 // PayPal dashboard once a booster or coach accepts the order ("pay only when a booster accepts").
 
 const env = k => process.env[k] || '';
+const { timedFetch } = require('./net.js');
 
 function siteUrl(req) {
   if (env('SITE_URL')) return env('SITE_URL').replace(/\/+$/, '');
@@ -35,7 +36,7 @@ async function stripeCheckout(order, site, orderId) {
     form.set('metadata[order_id]', orderId);
     form.set('payment_intent_data[metadata][order_id]', orderId);
   }
-  const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+  const r = await timedFetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form,
@@ -55,7 +56,7 @@ const PI = /^pi_[A-Za-z0-9_]+$/;
 // Charge a held payment: at checkout the amount was only authorized (capture_method=manual).
 async function stripeCapture(paymentIntent, orderId) {
   if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
-  const r = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/capture`, {
+  const r = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/capture`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${stripeKey()}`, 'Content-Type': 'application/x-www-form-urlencoded',
@@ -72,13 +73,13 @@ async function stripeCapture(paymentIntent, orderId) {
 async function stripeCancel(paymentIntent) {
   if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
   const key = stripeKey();
-  const r = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/cancel`, {
+  const r = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/cancel`, {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
   });
   const d = await r.json().catch(() => ({}));
   if (r.ok) return d;
   if (d.error && d.error.code === 'payment_intent_unexpected_state') {   // a hold that lapsed (about 7 days) is already released
-    const g = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}`, { headers: { Authorization: `Bearer ${key}` } });
+    const g = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}`, { headers: { Authorization: `Bearer ${key}` } });
     const pi = await g.json().catch(() => ({}));
     if (g.ok && pi.status === 'canceled') return pi;
   }
@@ -91,7 +92,7 @@ const paypalBase = () => (env('PAYPAL_ENV') === 'live' ? 'https://api-m.paypal.c
 async function paypalToken() {
   const id = env('PAYPAL_CLIENT_ID'), secret = env('PAYPAL_CLIENT_SECRET');
   if (!id || !secret) throw new Error('PayPal non è configurato.');
-  const r = await fetch(`${paypalBase()}/v1/oauth2/token`, {
+  const r = await timedFetch(`${paypalBase()}/v1/oauth2/token`, {
     method: 'POST',
     headers: { Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: 'grant_type=client_credentials',
@@ -103,7 +104,7 @@ async function paypalToken() {
 
 async function paypalCheckout(order, site, orderId) {
   const token = await paypalToken();
-  const r = await fetch(`${paypalBase()}/v2/checkout/orders`, {
+  const r = await timedFetch(`${paypalBase()}/v2/checkout/orders`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -128,7 +129,7 @@ async function paypalCheckout(order, site, orderId) {
 // After the buyer approves on PayPal: authorize the order (the hold), server side.
 async function paypalAuthorize(orderId) {
   const token = await paypalToken();
-  const r = await fetch(`${paypalBase()}/v2/checkout/orders/${encodeURIComponent(orderId)}/authorize`, {
+  const r = await timedFetch(`${paypalBase()}/v2/checkout/orders/${encodeURIComponent(orderId)}/authorize`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
   });
@@ -143,7 +144,7 @@ const PP_ID = /^[A-Za-z0-9]{8,40}$/;
 async function paypalCapture(authorizationId, orderId) {
   if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
   const token = await paypalToken();
-  const r = await fetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/capture`, {
+  const r = await timedFetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/capture`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'PayPal-Request-Id': `aerial-capture-${orderId}` },
     body: JSON.stringify({ final_capture: true }),
@@ -157,7 +158,7 @@ async function paypalCapture(authorizationId, orderId) {
 async function paypalVoid(authorizationId) {
   if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
   const token = await paypalToken();
-  const r = await fetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/void`, {
+  const r = await timedFetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/void`, {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
   });
   if (r.ok) return true;
@@ -172,7 +173,7 @@ async function notify(text) {
   const url = env('ORDER_WEBHOOK_URL');
   if (!url) return;
   try {
-    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text.slice(0, 1900) }) });
+    await timedFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text.slice(0, 1900) }) });
   } catch (e) { console.error('[order] notify failed', e); }
 }
 
