@@ -24,15 +24,26 @@ class AuthError extends Error {
 const IP = /^[0-9a-f:.]{3,45}$/i;
 const forwarding = () => env('SUPABASE_FORWARD_IP') === '1' && !!env('SUPABASE_SECRET_KEY');
 
+let warnedForward = false;
+
 async function gotrue(path, { method = 'POST', body, token, query, ip } = {}) {
   const qs = query ? `?${new URLSearchParams(query)}` : '';
+  const send = forward => {
+    const headers = { apikey: forward ? env('SUPABASE_SECRET_KEY') : env('SUPABASE_PUBLISHABLE_KEY'), 'Content-Type': 'application/json' };
+    if (forward) headers['sb-forwarded-for'] = ip;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return timedFetch(`${env('SUPABASE_URL').replace(/\/+$/, '')}/auth/v1${path}${qs}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  };
   const forward = forwarding() && !token && IP.test(String(ip || ''));
-  const headers = { apikey: forward ? env('SUPABASE_SECRET_KEY') : env('SUPABASE_PUBLISHABLE_KEY'), 'Content-Type': 'application/json' };
-  if (forward) headers['sb-forwarded-for'] = ip;
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const r = await timedFetch(`${env('SUPABASE_URL').replace(/\/+$/, '')}/auth/v1${path}${qs}`, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let r = await send(forward);
+  // A wrong password or an unknown refresh token is a 400 from Supabase; 401/403 means it did not accept the
+  // key or the forwarding setup. Never lock everybody out because of that: ask again the ordinary way.
+  if (forward && (r.status === 401 || r.status === 403)) {
+    if (!warnedForward) { warnedForward = true; console.error(`[auth] Supabase refused the forwarded-IP call (${r.status}); using the ordinary one. Check SUPABASE_FORWARD_IP and the "Enable IP address forwarding" switch.`); }
+    r = await send(false);
+  }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new AuthError(r.status, d.msg || d.message || d.error_description || String(d.error || 'auth error'), d.error_code || d.code || d.error);
   return d;

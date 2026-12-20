@@ -20,6 +20,7 @@ class FakeSupabase {
     this.tables = { profiles: [], orders: [], order_events: [], audit_log: [] };
     this.seq = { orders: 0, order_events: 0, audit_log: 0, token: 0 };
     this.limits = new Map();     // rate_limit_hit counters: key → { count, reset }
+    this.refuseForwarded = false; // true: Supabase refuses calls that carry sb-forwarded-for (switch off / wrong key)
     this.rpcMissing = false;     // true: the shared limiter is "not installed" (the site falls back to memory)
     this.mail = [];              // recover / signup emails "sent"
     this.authCalls = [];         // every call to /auth/v1: { path, apikey, forwardedFor, bearer }
@@ -82,6 +83,7 @@ class FakeSupabase {
     const sent = init.headers || {};
     this.authCalls.push({ path: u.pathname, apikey: sent.apikey, forwardedFor: sent['sb-forwarded-for'], bearer: !!sent.Authorization });
     if (sent.apikey !== PUBLISHABLE && !(sent.apikey === SECRET && process.env.SUPABASE_FORWARD_IP === '1')) return res(401, { msg: 'No API key found in request' });
+    if (this.refuseForwarded && sent['sb-forwarded-for']) return res(401, { msg: 'Forwarding is not enabled' });
     const body = init.body ? JSON.parse(init.body) : {};
     const route = u.pathname.slice('/auth/v1'.length), method = init.method || 'GET';
     if (route === '/signup') {

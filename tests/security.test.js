@@ -291,3 +291,22 @@ test('by default Supabase Auth sees no visitor address; with SUPABASE_FORWARD_IP
     assert.equal(user.apikey, 'sb_publishable_test'); assert.equal(user.forwardedFor, undefined);
   } finally { delete process.env.SUPABASE_FORWARD_IP; }
 });
+
+test('if Supabase refuses the forwarded-address call, sign-in still works the ordinary way', async () => {
+  const w = world();
+  w.fake.refuseForwarded = true;
+  const spy = console.error; const logged = []; console.error = (...a) => logged.push(a.join(' '));
+  process.env.SUPABASE_FORWARD_IP = '1';
+  try {
+    const ok = await post(auth, { action: 'login', email: 'player@example.com', password: 'correct horse 1' }, from('203.0.113.70'));
+    assert.equal(ok.status, 200);
+    const calls = w.fake.authCalls.filter(c => c.path.endsWith('/token'));
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].apikey, 'sb_secret_test'); assert.equal(calls[1].apikey, 'sb_publishable_test');
+    assert.equal(calls[1].forwardedFor, undefined);
+    // a wrong password is still a plain "wrong password", not a retry loop
+    const bad = await post(auth, { action: 'login', email: 'player@example.com', password: 'nope-nope-1' }, from('203.0.113.71'));
+    assert.ok(bad.status >= 400 && bad.status < 500);
+  } finally { delete process.env.SUPABASE_FORWARD_IP; console.error = spy; }
+  assert.ok(logged.some(l => /refused the forwarded-IP call/.test(l)));
+});
