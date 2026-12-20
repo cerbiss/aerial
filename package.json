@@ -1,0 +1,25 @@
+{
+  "name": "aerial",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Aerial: boost and coaching for Rocket League",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "dev:fake": "node scripts/fake-site.js dev",
+    "start:fake": "node scripts/fake-site.js start",
+    "test": "node --test tests",
+    "backup": "node scripts/backup.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "lenis": "1.1.20",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.160.0"
+  }
+}
