@@ -1,7 +1,9 @@
 // POST /api/stripe-webhook — Stripe calls this when a Checkout session completes.
 // The signature is checked against STRIPE_WEBHOOK_SECRET before anything is trusted.
 const crypto = require('crypto');
-const { readRaw, notify, send } = require('./_lib/pay.js');
+const { readRaw, notify, send, siteUrl } = require('./_lib/pay.js');
+const db = require('./_lib/db.js');
+const orders = require('./_lib/orders.js');
 
 function verify(raw, header, secret, toleranceSec = 300) {
   const parts = Object.fromEntries(String(header || '').split(',').map(p => p.split('=')).filter(p => p.length === 2));
@@ -21,7 +23,20 @@ module.exports = async (req, res) => {
   const event = JSON.parse(raw);
   if (event.type === 'checkout.session.completed') {
     const s = event.data.object, md = s.metadata || {};
-    await notify(`Nuovo ordine (Stripe, da catturare): ${md.order || '?'} · ${(s.amount_total / 100).toFixed(2)} € · ${md.epic || ''} | ${s.customer_email || (s.customer_details || {}).email || ''} · ${s.id}`);
+    // The hold is confirmed: the order on the customer's account moves to "authorized" (waiting for a booster).
+    let row = null, tracked = false;
+    if (db.configured() && db.isUuid(md.order_id)) {
+      tracked = true;
+      try {
+        row = await orders.markAuthorized({ id: `eq.${md.order_id}` }, { stripe_session_id: s.id, stripe_payment_intent: s.payment_intent || null });
+      } catch (e) {
+        console.error('[stripe-webhook] order update failed', e);
+        return send(res, 500, { error: 'order update failed' });   // Stripe retries a failed webhook for days
+      }
+    }
+    if (!tracked || row) {   // a retried webhook (row already moved on) is not announced twice
+      await notify(`Nuovo ordine${row ? ` #${row.number}` : ''} (Stripe, da assegnare): ${md.order || '?'} · ${(s.amount_total / 100).toFixed(2)} € · ${md.epic || ''} | ${s.customer_email || (s.customer_details || {}).email || ''} · ${s.id}${row ? ` → ${siteUrl(req)}/admin` : ''}`);
+    }
   }
   return send(res, 200, { received: true });
 };

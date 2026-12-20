@@ -1,0 +1,187 @@
+// An in-memory stand-in for Supabase (Auth + the PostgREST subset the app uses), installed as
+// global.fetch. Anything that is not a Supabase URL goes to `fake.other` (Stripe, PayPal, Discord…).
+// It is as strict as the real thing about the things the app can get wrong: the apikey header, bearer
+// tokens, filters that must match, and "update where status is still X" returning no row when it isn't.
+const crypto = require('node:crypto');
+
+const SUPABASE_URL = 'https://fake.supabase.co';
+const PUBLISHABLE = 'sb_publishable_test';
+const SECRET = 'sb_secret_test';
+
+const res = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data, text: async () => JSON.stringify(data) });
+
+class FakeSupabase {
+  constructor({ confirmEmails = true } = {}) {
+    this.confirmEmails = confirmEmails;
+    this.users = new Map();      // id → { id, email, password, confirmed, meta }
+    this.access = new Map();     // access token → user id
+    this.refresh = new Map();    // refresh token → user id
+    this.tables = { profiles: [], orders: [], order_events: [] };
+    this.seq = { orders: 0, order_events: 0, token: 0 };
+    this.mail = [];              // recover / signup emails "sent"
+    this.calls = [];             // every non-Supabase request: { url, init }
+    this.other = async () => res(404, { error: 'unmocked' });
+  }
+
+  install() {
+    process.env.SUPABASE_URL = SUPABASE_URL;
+    process.env.SUPABASE_PUBLISHABLE_KEY = PUBLISHABLE;
+    process.env.SUPABASE_SECRET_KEY = SECRET;
+    global.fetch = (url, init = {}) => this.fetch(String(url), init);
+    return this;
+  }
+
+  // ---------- test helpers ----------
+  addUser({ email, password = 'correct horse 1', role = 'customer', confirmed = true, name, banned = false } = {}) {
+    const id = crypto.randomUUID();
+    this.users.set(id, { id, email, password, confirmed, meta: { display_name: name || email.split('@')[0] } });
+    this.tables.profiles.push({ id, email, display_name: name || email.split('@')[0], epic_name: null, role, banned, created_at: new Date().toISOString() });
+    return id;
+  }
+  profile(id) { return this.tables.profiles.find(p => p.id === id); }
+  order(id) { return this.tables.orders.find(o => o.id === id); }
+  addOrder(o) {
+    const row = {
+      id: crypto.randomUUID(), number: ++this.seq.orders, kind: 'boost', title: 'Boost di prova', details: {}, amount_cents: 1440, currency: 'eur',
+      method: 'stripe', epic: 'Player One', status: 'authorized', booster_id: null, stripe_session_id: null, stripe_payment_intent: 'pi_test_1',
+      paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null, canceled_at: null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...o,
+    };
+    this.tables.orders.push(row);
+    return row;
+  }
+  events(orderId) { return this.tables.order_events.filter(e => e.order_id === orderId).map(e => e.type); }
+  token(userId) {   // a ready-made session for a user (what a cookie would carry)
+    const at = `at_${++this.seq.token}`, rt = `rt_${++this.seq.token}`;
+    this.access.set(at, userId); this.refresh.set(rt, userId);
+    return { at, rt, cookie: `aerial_at=${at}; aerial_rt=${rt}` };
+  }
+
+  // ---------- routing ----------
+  async fetch(url, init) {
+    if (!url.startsWith(SUPABASE_URL)) { this.calls.push({ url, init }); return this.other(url, init); }
+    const u = new URL(url);
+    if (u.pathname.startsWith('/auth/v1/')) return this.auth(u, init);
+    if (u.pathname.startsWith('/rest/v1/')) return this.rest(u, init);
+    return res(404, { message: 'no such route' });
+  }
+
+  // ---------- GoTrue ----------
+  session(user) {
+    const s = this.token(user.id);
+    return { access_token: s.at, refresh_token: s.rt, expires_in: 3600, token_type: 'bearer', user: this.authUser(user) };
+  }
+  authUser(u) { return { id: u.id, email: u.email, email_confirmed_at: u.confirmed ? '2026-01-01T00:00:00Z' : null, user_metadata: u.meta }; }
+  bearer(init) { const a = (init.headers || {}).Authorization || ''; return a.startsWith('Bearer ') ? this.access.get(a.slice(7)) : null; }
+
+  async auth(u, init) {
+    if ((init.headers || {}).apikey !== PUBLISHABLE) return res(401, { msg: 'No API key found in request' });
+    const body = init.body ? JSON.parse(init.body) : {};
+    const route = u.pathname.slice('/auth/v1'.length), method = init.method || 'GET';
+    if (route === '/signup') {
+      if (!body.password || body.password.length < 8) return res(422, { error_code: 'weak_password', msg: 'Password should be at least 8 characters.' });
+      if ([...this.users.values()].some(x => x.email === body.email)) return res(422, { error_code: 'user_already_exists', msg: 'User already registered' });
+      const id = this.addUser({ email: body.email, password: body.password, confirmed: !this.confirmEmails, name: (body.data || {}).display_name });
+      this.mail.push({ type: 'signup', to: body.email, redirect: u.searchParams.get('redirect_to') });
+      const user = this.users.get(id);
+      return res(200, this.confirmEmails ? this.authUser(user) : this.session(user));
+    }
+    if (route === '/token') {
+      const grant = u.searchParams.get('grant_type');
+      if (grant === 'password') {
+        const user = [...this.users.values()].find(x => x.email === body.email && x.password === body.password);
+        if (!user) return res(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+        if (!user.confirmed) return res(400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
+        return res(200, this.session(user));
+      }
+      if (grant === 'refresh_token') {
+        const id = this.refresh.get(body.refresh_token);
+        if (!id) return res(400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
+        this.refresh.delete(body.refresh_token);   // refresh tokens rotate
+        return res(200, this.session(this.users.get(id)));
+      }
+    }
+    if (route === '/user') {
+      const id = this.bearer(init);
+      if (!id) return res(401, { error_code: 'bad_jwt', msg: 'invalid JWT' });
+      const user = this.users.get(id);
+      if (method === 'PUT') {
+        if (!body.password || body.password.length < 8) return res(422, { error_code: 'weak_password', msg: 'weak' });
+        user.password = body.password;
+      }
+      return res(200, this.authUser(user));
+    }
+    if (route === '/logout') {
+      const a = (init.headers || {}).Authorization || '';
+      this.access.delete(a.slice(7));
+      return res(204, null);
+    }
+    if (route === '/recover') { this.mail.push({ type: 'recover', to: body.email, redirect: u.searchParams.get('redirect_to') }); return res(200, {}); }
+    return res(404, { msg: 'no such route' });
+  }
+
+  // ---------- PostgREST ----------
+  match(row, params) {
+    for (const [col, spec] of params) {
+      if (['select', 'order', 'limit', 'on_conflict'].includes(col)) continue;
+      const dot = spec.indexOf('.'), op = spec.slice(0, dot), val = spec.slice(dot + 1);
+      const cell = row[col] === null || row[col] === undefined ? 'null' : String(row[col]);
+      if (op === 'eq') { if (cell !== val) return false; }
+      else if (op === 'in') { if (!val.slice(1, -1).split(',').includes(cell)) return false; }
+      else throw new Error(`fake supabase: unsupported filter ${col}=${spec}`);
+    }
+    return true;
+  }
+  project(row, select) {
+    if (!select || select === '*') return { ...row };
+    return Object.fromEntries(select.split(',').map(c => [c, row[c]]));
+  }
+
+  async rest(u, init) {
+    const key = (init.headers || {}).apikey;
+    if (key !== SECRET) return res(401, { message: 'Invalid API key' });
+    const table = u.pathname.slice('/rest/v1/'.length), rows = this.tables[table];
+    if (!rows) return res(404, { message: `relation "${table}" does not exist` });
+    const method = init.method || 'GET', params = [...u.searchParams], prefer = (init.headers || {}).Prefer || '';
+    const select = u.searchParams.get('select');
+    const out = list => res(prefer.includes('return=representation') ? 201 : 204, prefer.includes('return=representation') ? list.map(r => this.project(r, select)) : null);
+
+    if (method === 'GET') {
+      let list = rows.filter(r => this.match(r, params));
+      const order = u.searchParams.get('order');
+      if (order) {
+        const [col, dir] = order.split('.');
+        list = [...list].sort((a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * (dir === 'desc' ? -1 : 1));
+      }
+      if (u.searchParams.get('limit')) list = list.slice(0, Number(u.searchParams.get('limit')));
+      return res(200, list.map(r => this.project(r, select)));
+    }
+    if (method === 'POST') {
+      const input = JSON.parse(init.body), made = [];
+      for (const raw of Array.isArray(input) ? input : [input]) {
+        if (table === 'profiles' && rows.some(p => p.id === raw.id)) { if (prefer.includes('ignore-duplicates')) continue; return res(409, { message: 'duplicate key' }); }
+        const now = new Date().toISOString();
+        let row;
+        if (table === 'profiles') row = { epic_name: null, display_name: '', role: 'customer', banned: false, created_at: now, ...raw };
+        else if (table === 'orders') {
+          if (!this.profile(raw.user_id)) return res(409, { message: 'violates foreign key constraint' });
+          if (!(raw.amount_cents >= 50)) return res(400, { message: 'violates check constraint' });
+          row = { id: crypto.randomUUID(), number: ++this.seq.orders, details: {}, currency: 'eur', status: 'pending', booster_id: null, stripe_session_id: null,
+            stripe_payment_intent: null, paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null,
+            canceled_at: null, created_at: now, updated_at: now, ...raw };
+        } else row = { id: ++this.seq.order_events, data: {}, created_at: now, actor_id: null, ...raw };
+        rows.push(row); made.push(row);
+      }
+      return out(made);
+    }
+    if (method === 'PATCH') {
+      const hit = rows.filter(r => this.match(r, params));
+      const patch = JSON.parse(init.body);
+      hit.forEach(r => Object.assign(r, patch, table === 'orders' ? { updated_at: new Date().toISOString() } : {}));
+      return out(hit);
+    }
+    return res(405, { message: 'method not allowed' });
+  }
+}
+
+module.exports = { FakeSupabase, res, SUPABASE_URL };

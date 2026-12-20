@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin — Aerial</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"></header>
+<main class="wrap" id="main">
+  <div class="head">
+    <h1>Pannello admin</h1>
+    <div class="tabs" role="tablist" style="margin:0;min-width:260px">
+      <button type="button" role="tab" id="tabOrders" aria-selected="true">Ordini</button>
+      <button type="button" role="tab" id="tabUsers" aria-selected="false">Utenti</button>
+    </div>
+  </div>
+
+  <div id="denied" class="card" hidden>
+    <h2>Non hai accesso a questa pagina</h2>
+    <p class="muted">Serve un account admin. Per diventarlo: crea l’account sul sito, poi nel database imposta il tuo ruolo su <b>admin</b> (le istruzioni sono nel README).</p>
+  </div>
+
+  <section id="pOrders">
+    <div class="chips" id="chips" role="group" aria-label="Filtra per stato"></div>
+    <div class="toolbar"><input class="search" id="oq" type="search" placeholder="Cerca per numero, cliente, email, nome Epic…" aria-label="Cerca ordini"></div>
+    <div class="orders" id="orders" aria-live="polite"></div>
+  </section>
+
+  <section id="pUsers" hidden>
+    <div class="toolbar">
+      <input class="search" id="uq" type="search" placeholder="Cerca per nome, email o nome Epic…" aria-label="Cerca utenti">
+      <select class="sel" id="ur" aria-label="Filtra per ruolo">
+        <option value="">Tutti i ruoli</option><option value="customer">Clienti</option><option value="booster">Booster</option><option value="admin">Admin</option>
+      </select>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Utente</th><th>Epic</th><th>Ruolo</th><th>Stato</th><th>Iscritto</th></tr></thead>
+      <tbody id="users"></tbody>
+    </table></div>
+    <p class="small muted" style="margin-top:12px">Per far lavorare qualcuno come booster, imposta il suo ruolo su <b>Booster</b>: da quel momento compare nell’elenco per assegnare gli ordini.</p>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const A = window.Aerial, h = A.h, $ = id => document.getElementById(id);
+  A.top();
+
+  let me;
+  try { me = (await A.api('/api/auth')).user; } catch (e) { me = null; }
+  if (!me) { location.replace('/accedi?next=' + encodeURIComponent('/admin')); return; }
+  A.nav(me, 'admin');
+  if (me.role !== 'admin') {
+    $('denied').hidden = false; $('pOrders').hidden = true; $('tabOrders').parentNode.hidden = true;
+    return;
+  }
+
+  const FILTERS = [
+    { key: 'authorized', label: 'Da assegnare', st: ['authorized'], hot: true },
+    { key: 'assigned', label: 'Da incassare', st: ['assigned'] },
+    { key: 'active', label: 'In corso', st: ['capturing', 'active'] },
+    { key: 'completed', label: 'Completati', st: ['completed'] },
+    { key: 'canceled', label: 'Annullati', st: ['canceled'] },
+    { key: 'pending', label: 'Non pagati', st: ['pending'] },
+    { key: 'all', label: 'Tutti', st: [] },
+  ];
+  const state = { filter: 'authorized', counts: {}, boosters: [], busy: false };
+
+  const fail = e => A.toast(e.message, true);
+  const post = body => A.api('/api/admin', { method: 'POST', body });
+  const get = q => A.api('/api/admin?' + new URLSearchParams(q));
+  const debounce = (fn, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
+
+  // ---------------- tabs ----------------
+  function tab(name) {
+    const orders = name === 'orders';
+    $('tabOrders').setAttribute('aria-selected', orders); $('tabUsers').setAttribute('aria-selected', !orders);
+    $('pOrders').hidden = !orders; $('pUsers').hidden = orders;
+    if (orders) loadOrders(); else loadUsers();
+  }
+  $('tabOrders').onclick = () => tab('orders');
+  $('tabUsers').onclick = () => tab('users');
+
+  // ---------------- orders ----------------
+  function paintChips() {
+    $('chips').replaceChildren(...FILTERS.map(f => {
+      const n = f.key === 'all' ? Object.values(state.counts).reduce((a, b) => a + b, 0) : f.st.reduce((a, s) => a + (state.counts[s] || 0), 0);
+      return h('button', {
+        type: 'button', class: 'chip' + (f.hot && n ? ' hot' : ''), 'aria-pressed': state.filter === f.key,
+        onclick: () => { state.filter = f.key; loadOrders(); },
+      }, f.label, h('i', null, n));
+    }));
+  }
+
+  async function run(label, body, okText) {
+    if (state.busy) return;
+    state.busy = true; document.body.style.cursor = 'progress';
+    try { await post(body); A.toast(okText); }
+    catch (e) { fail(e); }
+    state.busy = false; document.body.style.cursor = '';
+    await loadOrders();
+  }
+
+  function boosterSelect(o) {
+    const sel = h('select', { class: 'sel', 'aria-label': 'Booster per l’ordine #' + o.number },
+      h('option', { value: '' }, '— Scegli il booster —'),
+      state.boosters.map(b => h('option', { value: b.id, selected: o.booster_id === b.id }, b.display_name + ' · ' + b.email)));
+    return sel;
+  }
+
+  function historyBox(o) {
+    const box = h('ul', { class: 'hist', hidden: true });
+    let loaded = false;
+    const btn = h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => {
+      box.hidden = !box.hidden;
+      if (box.hidden || loaded) return;
+      try {
+        const d = await get({ view: 'history', order_id: o.id });
+        loaded = true;
+        const label = e => ({
+          created: 'Ordine creato', authorized: 'Pagamento bloccato dal cliente',
+          assigned: 'Assegnato a ' + ((e.data || {}).booster || '?'), captured: 'Importo incassato',
+          capture_failed: 'Incasso fallito: ' + ((e.data || {}).error || ''), canceled: 'Annullato',
+          cancel_failed: 'Rilascio del blocco fallito: ' + ((e.data || {}).error || ''), completed: 'Segnato come completato',
+        }[e.type] || e.type);
+        box.replaceChildren(...d.events.map(e => h('li', null, A.when(e.created_at) + ' — ', h('b', null, label(e)), ' (' + e.actor + ')')));
+        if (!d.events.length) box.append(h('li', null, 'Nessun evento.'));
+      } catch (e) { fail(e); }
+    } }, 'Storico');
+    return { box, btn };
+  }
+
+  function orderCard(o) {
+    const acts = h('div', { class: 'acts' });
+    const hist = historyBox(o);
+    const price = A.money(o.amount_cents);
+    if (o.status === 'authorized' || o.status === 'assigned') {
+      const sel = boosterSelect(o);
+      acts.append(sel, h('button', {
+        type: 'button', class: 'btn btn-sm ' + (o.status === 'authorized' ? 'btn-blue' : ''),
+        onclick: () => {
+          if (!sel.value) return A.toast('Scegli prima un booster.', true);
+          run('assign', { action: 'assign', order_id: o.id, booster_id: sel.value }, 'Booster assegnato all’ordine #' + o.number + '.');
+        },
+      }, o.status === 'authorized' ? 'Assegna' : 'Cambia booster'));
+      if (!state.boosters.length) acts.append(h('span', { class: 'small muted' }, 'Nessun booster: nella scheda Utenti imposta il ruolo “Booster” a qualcuno.'));
+    }
+    if (o.status === 'assigned') {
+      acts.append(h('button', { type: 'button', class: 'btn btn-sm btn-blue', onclick: () => {
+        if (!confirm('Incassare ' + price + ' da ' + (o.customer ? o.customer.email : 'questo cliente') + '?\nBooster: ' + (o.booster ? o.booster.display_name : '—') + '.\nL’addebito è definitivo.')) return;
+        run('capture', { action: 'capture', order_id: o.id }, 'Incassati ' + price + '.');
+      } }, 'Incassa ' + price));
+    }
+    if (o.status === 'active') {
+      acts.append(h('button', { type: 'button', class: 'btn btn-sm btn-blue', onclick: () => {
+        run('complete', { action: 'complete', order_id: o.id }, 'Ordine #' + o.number + ' completato.');
+      } }, 'Segna completato'));
+    }
+    if (['pending', 'authorized', 'assigned'].includes(o.status)) {
+      acts.append(h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: () => {
+        const text = o.status === 'pending' ? 'Annullare l’ordine #' + o.number + '? Il cliente non ha ancora pagato.'
+          : 'Annullare l’ordine #' + o.number + '? Il blocco di ' + price + ' sulla carta del cliente viene rilasciato e non paga nulla.';
+        if (confirm(text)) run('cancel', { action: 'cancel', order_id: o.id }, 'Ordine #' + o.number + ' annullato.');
+      } }, o.status === 'pending' ? 'Annulla' : 'Annulla e rilascia'));
+    }
+    acts.append(hist.btn);
+
+    return h('article', { class: 'order' },
+      h('div', { class: 'row1' },
+        h('div', { class: 'ttl' }, h('span', { class: 'num' }, '#' + o.number), o.title),
+        h('div', { class: 'price' }, price)),
+      h('div', { class: 'meta' },
+        A.badge(o.status, A.STATUS_ADMIN),
+        h('span', null, o.method === 'stripe' ? 'Carta (Stripe)' : 'PayPal'),
+        h('span', null, 'Cliente: ', h('b', null, o.customer ? o.customer.display_name : '?'), o.customer ? ' · ' + o.customer.email : ''),
+        h('span', null, 'Epic: ', h('b', null, o.epic)),
+        h('span', null, A.when(o.created_at)),
+        o.booster ? h('span', null, 'Booster: ', h('b', null, o.booster.display_name)) : null),
+      acts, hist.box);
+  }
+
+  let seq = 0;
+  async function loadOrders() {
+    const mine = ++seq;
+    const f = FILTERS.find(x => x.key === state.filter);
+    try {
+      const [d, b] = await Promise.all([
+        get({ view: 'orders', status: f.st.join(','), q: $('oq').value }),
+        get({ view: 'boosters' }),
+      ]);
+      if (mine !== seq) return;
+      state.counts = d.counts; state.boosters = b.boosters;
+      paintChips();
+      $('orders').replaceChildren(...(d.orders.length ? d.orders.map(orderCard)
+        : [h('div', { class: 'empty' }, state.filter === 'authorized' ? 'Nessun ordine in attesa di un booster.' : 'Nessun ordine qui.')]));
+    } catch (e) { if (mine === seq) fail(e); }
+  }
+  $('oq').addEventListener('input', debounce(loadOrders, 300));
+
+  // ---------------- users ----------------
+  async function loadUsers() {
+    try {
+      const d = await get({ view: 'users', q: $('uq').value, role: $('ur').value });
+      $('users').replaceChildren(...(d.users.length ? d.users.map(userRow)
+        : [h('tr', null, h('td', { colspan: 5, class: 'muted' }, 'Nessun utente trovato.'))]));
+    } catch (e) { fail(e); }
+  }
+  async function userAct(body, okText) {
+    try { await post(body); A.toast(okText); } catch (e) { fail(e); }
+    loadUsers();
+  }
+  function userRow(u) {
+    const self = u.id === me.id;
+    const role = h('select', { class: 'sel', disabled: self, 'aria-label': 'Ruolo di ' + u.email },
+      ['customer', 'booster', 'admin'].map(r => h('option', { value: r, selected: u.role === r }, A.ROLE_LABEL[r])));
+    role.addEventListener('change', () => {
+      if (role.value === 'admin' && !confirm('Rendere ' + u.email + ' amministratore? Potrà incassare ordini e gestire tutti gli utenti.')) { role.value = u.role; return; }
+      userAct({ action: 'set_role', user_id: u.id, role: role.value }, u.display_name + ' ora è ' + A.ROLE_LABEL[role.value] + '.');
+    });
+    const ban = h('button', { type: 'button', class: 'btn btn-sm ' + (u.banned ? '' : 'btn-danger'), disabled: self, onclick: () => {
+      if (!u.banned && !confirm('Sospendere ' + u.email + '? Non potrà più accedere né ordinare.')) return;
+      userAct({ action: 'set_banned', user_id: u.id, banned: !u.banned }, u.banned ? 'Account riattivato.' : 'Account sospeso.');
+    } }, u.banned ? 'Riattiva' : 'Sospendi');
+    return h('tr', { class: u.banned ? 'banned' : '' },
+      h('td', { class: 'who' }, h('b', null, u.display_name || '—', self ? ' (tu)' : ''), h('span', null, u.email)),
+      h('td', null, u.epic_name || '—'),
+      h('td', null, role),
+      h('td', null, u.banned ? h('span', { class: 'badge st-canceled' }, 'Sospeso') : null, ' ', ban),
+      h('td', { class: 'muted small' }, A.when(u.created_at)));
+  }
+  $('uq').addEventListener('input', debounce(loadUsers, 300));
+  $('ur').addEventListener('change', loadUsers);
+
+  loadOrders();
+})();
+</script>
+</body>
+</html>
