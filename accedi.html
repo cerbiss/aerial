@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Accedi — Aerial</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"></header>
+<main class="wrap narrow">
+  <div class="card">
+    <div id="notice" class="msg info" hidden></div>
+
+    <section id="vMain">
+      <h1 id="mainTitle">Accedi</h1>
+      <p class="muted">Con un account segui i tuoi ordini e vedi quando un booster li prende in carico.</p>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tabLogin" aria-selected="true">Accedi</button>
+        <button type="button" role="tab" id="tabSignup" aria-selected="false">Crea account</button>
+      </div>
+
+      <form id="fLogin" novalidate>
+        <div class="msg err" id="eLogin" role="alert" hidden></div>
+        <label class="f"><span>Email</span><input type="email" id="lEmail" autocomplete="email" required></label>
+        <label class="f"><span>Password</span><input type="password" id="lPass" autocomplete="current-password" required></label>
+        <button class="btn btn-blue btn-block" id="lGo" type="submit">Accedi</button>
+        <p class="small" style="margin:14px 0 0;text-align:center"><button type="button" class="linklike" id="toRecover">Password dimenticata?</button></p>
+      </form>
+
+      <form id="fSignup" novalidate hidden>
+        <div class="msg err" id="eSignup" role="alert" hidden></div>
+        <label class="f"><span>Nome</span><input type="text" id="sName" autocomplete="nickname" maxlength="40" placeholder="Come ti chiami (anche un nick)"></label>
+        <label class="f"><span>Email</span><input type="email" id="sEmail" autocomplete="email" required></label>
+        <label class="f"><span>Password</span><input type="password" id="sPass" autocomplete="new-password" minlength="8" maxlength="72" required><small>Almeno 8 caratteri.</small></label>
+        <label class="check"><input type="checkbox" id="sConsent"><span>Ho almeno 18 anni, oppure ho il consenso di un genitore o tutore. Usiamo la tua email solo per l’account e gli ordini.</span></label>
+        <button class="btn btn-blue btn-block" id="sGo" type="submit">Crea account</button>
+      </form>
+    </section>
+
+    <section id="vConfirm" hidden>
+      <h1>Controlla la tua email</h1>
+      <p class="muted">Ti abbiamo scritto un link per confermare l’account. Aprilo e torna qui: dopo la conferma sei già dentro.</p>
+      <p class="small muted">Non lo trovi? Guarda anche nello spam.</p>
+    </section>
+
+    <section id="vRecover" hidden>
+      <h1>Recupera la password</h1>
+      <p class="muted">Scrivi l’email dell’account: ti mandiamo un link per sceglierne una nuova.</p>
+      <form id="fRecover" novalidate>
+        <div class="msg err" id="eRecover" role="alert" hidden></div>
+        <div class="msg ok" id="okRecover" hidden>Se esiste un account con questa email, il link è in arrivo.</div>
+        <label class="f"><span>Email</span><input type="email" id="rEmail" autocomplete="email" required></label>
+        <button class="btn btn-blue btn-block" id="rGo" type="submit">Invia il link</button>
+        <p class="small" style="margin:14px 0 0;text-align:center"><button type="button" class="linklike" id="toLogin">Torna all’accesso</button></p>
+      </form>
+    </section>
+
+    <section id="vReset" hidden>
+      <h1>Scegli una nuova password</h1>
+      <form id="fReset" novalidate>
+        <div class="msg err" id="eReset" role="alert" hidden></div>
+        <label class="f"><span>Nuova password</span><input type="password" id="nPass" autocomplete="new-password" minlength="8" maxlength="72" required><small>Almeno 8 caratteri.</small></label>
+        <button class="btn btn-blue btn-block" id="nGo" type="submit">Salva e accedi</button>
+      </form>
+    </section>
+  </div>
+  <p class="small muted" style="text-align:center;margin-top:16px"><a href="/">← Torna al sito</a></p>
+</main>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  const A = window.Aerial, $ = id => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  const frag = new URLSearchParams(location.hash.replace(/^#/, ''));
+
+  // Only same-site paths: never an address on another site.
+  const next = (function () {
+    const n = query.get('next') || '';
+    return /^\/(?!\/)[A-Za-z0-9\-_\/?=&.%#]*$/.test(n) ? n : '/account';
+  })();
+
+  A.top(); A.nav(null);
+
+  const views = { main: $('vMain'), confirm: $('vConfirm'), recover: $('vRecover'), reset: $('vReset') };
+  function show(name) { Object.keys(views).forEach(k => { views[k].hidden = k !== name; }); }
+  function setTab(which) {
+    const login = which === 'login';
+    $('tabLogin').setAttribute('aria-selected', login); $('tabSignup').setAttribute('aria-selected', !login);
+    $('fLogin').hidden = !login; $('fSignup').hidden = login;
+    (login ? $('lEmail') : $('sName')).focus();
+  }
+  function fail(id, msg) { const e = $(id); e.textContent = msg; e.hidden = false; }
+  function clear(id) { $(id).hidden = true; }
+  function notice(msg) { $('notice').textContent = msg; $('notice').hidden = false; }
+  function done() { location.replace(next); }
+  async function busy(btn, label, fn) {
+    const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+    try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+  }
+
+  $('tabLogin').onclick = () => setTab('login');
+  $('tabSignup').onclick = () => setTab('signup');
+  $('toRecover').onclick = () => { show('recover'); $('rEmail').value = $('lEmail').value; $('rEmail').focus(); };
+  $('toLogin').onclick = () => { show('main'); setTab('login'); };
+  if (query.get('crea') === '1') setTab('signup');
+
+  $('fLogin').addEventListener('submit', async ev => {
+    ev.preventDefault(); clear('eLogin');
+    await busy($('lGo'), 'Accedo…', async () => {
+      try { await A.api('/api/auth', { method: 'POST', body: { action: 'login', email: $('lEmail').value, password: $('lPass').value } }); done(); }
+      catch (e) { fail('eLogin', e.message); }
+    });
+  });
+
+  $('fSignup').addEventListener('submit', async ev => {
+    ev.preventDefault(); clear('eSignup');
+    if (!$('sConsent').checked) return fail('eSignup', 'Conferma di avere 18 anni, oppure il consenso di un genitore o tutore.');
+    await busy($('sGo'), 'Creo l’account…', async () => {
+      try {
+        const d = await A.api('/api/auth', { method: 'POST', body: { action: 'signup', email: $('sEmail').value, password: $('sPass').value, display_name: $('sName').value, consent: true } });
+        if (d.signedIn) done(); else show('confirm');
+      } catch (e) { fail('eSignup', e.message); }
+    });
+  });
+
+  $('fRecover').addEventListener('submit', async ev => {
+    ev.preventDefault(); clear('eRecover'); clear('okRecover');
+    await busy($('rGo'), 'Invio…', async () => {
+      try { await A.api('/api/auth', { method: 'POST', body: { action: 'recover', email: $('rEmail').value } }); $('okRecover').hidden = false; }
+      catch (e) { fail('eRecover', e.message); }
+    });
+  });
+
+  // ---- coming back from a link in an email (the tokens are in the URL fragment) ----
+  const tokens = { access_token: frag.get('access_token'), refresh_token: frag.get('refresh_token'), expires_in: Number(frag.get('expires_in')) || 3600 };
+  const linkType = frag.get('type');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);   // tokens must not stay in the address bar
+
+  $('fReset').addEventListener('submit', async ev => {
+    ev.preventDefault(); clear('eReset');
+    await busy($('nGo'), 'Salvo…', async () => {
+      try { await A.api('/api/auth', { method: 'POST', body: Object.assign({ action: 'reset', password: $('nPass').value }, tokens) }); done(); }
+      catch (e) { fail('eReset', e.message); }
+    });
+  });
+
+  (async function init() {
+    if (frag.get('error_description')) {
+      notice('Il link non è valido o è scaduto: ' + (linkType === 'recovery' || query.get('reset') ? 'richiedi un nuovo link dalla pagina “Password dimenticata”.' : 'prova ad accedere, oppure crea di nuovo l’account.'));
+      return;
+    }
+    if (tokens.access_token && tokens.refresh_token) {
+      if (linkType === 'recovery') { show('reset'); $('nPass').focus(); return; }
+      try { await A.api('/api/auth', { method: 'POST', body: Object.assign({ action: 'session' }, tokens) }); done(); return; }
+      catch (e) { notice(e.message); }
+    }
+    if (query.get('confermato') === '1') notice('Email confermata. Accedi con la tua password.');
+    try { const d = await A.api('/api/auth'); if (d.user) return done(); if (d.enabled === false) notice('Gli account non sono ancora attivi su questo sito.'); } catch (e) { /* show the form */ }
+  })();
+})();
+</script>
+</body>
+</html>

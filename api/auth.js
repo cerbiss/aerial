@@ -1,0 +1,147 @@
+// /api/auth — sign up, sign in, sign out and password recovery.
+//   GET                                   → { enabled, user }  (user is null when nobody is signed in)
+//   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
+// Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
+const { send, readJson, siteUrl } = require('./_lib/pay.js');
+const A = require('./_lib/auth.js');
+const db = require('./_lib/db.js');
+const { sameOrigin, sessionCookies, clearCookies, parseCookies, COOKIE_AT } = require('./_lib/http.js');
+
+const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+const NAME = /^[\p{L}\p{N} ._'-]{2,40}$/u;
+const clean = v => String(v == null ? '' : v).trim();
+const GENERIC = 'Non è stato possibile completare la richiesta. Controlla i dati e riprova.';
+const SUSPENDED = 'Questo account è sospeso. Scrivici se pensi sia un errore.';
+
+function authError(res, e, fallback) {
+  if (e.code === 'email_not_confirmed') return send(res, 403, { error: 'Conferma prima la tua email: ti abbiamo scritto un link.' });
+  if (e.code === 'invalid_credentials' || (e.status === 400 && /invalid login/i.test(e.message))) return send(res, 401, { error: 'Email o password non corretti.' });
+  if (e.code === 'weak_password') return send(res, 400, { error: 'La password è troppo debole: usa più caratteri e non una password comune.' });
+  if (e.code === 'same_password') return send(res, 400, { error: 'Scegli una password diversa dalla precedente.' });
+  if (e.status === 429 || /rate_limit/i.test(e.code)) return send(res, 429, { error: 'Troppi tentativi: riprova tra qualche minuto.' });
+  if (e.status >= 500) throw e;
+  return send(res, 400, { error: fallback || GENERIC });
+}
+
+async function me(req, res) {
+  if (!db.configured()) return send(res, 200, { enabled: false, user: null });
+  try {
+    const who = await A.resolve(req, res);
+    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null });
+  } catch (e) {
+    console.error('[auth]', e);
+    return send(res, 200, { enabled: true, user: null, unavailable: true });
+  }
+}
+
+function checkPassword(res, password) {
+  if (password.length < 8 || Buffer.byteLength(password) > 72) {
+    send(res, 400, { error: 'La password deve avere da 8 a 72 caratteri.' });
+    return false;
+  }
+  return true;
+}
+
+async function signup(req, res, b) {
+  const email = clean(b.email).toLowerCase(), password = String(b.password || ''), name = clean(b.display_name);
+  if (email.length > 254 || !EMAIL.test(email)) return send(res, 400, { error: 'Inserisci un’email valida.' });
+  if (!checkPassword(res, password)) return;
+  if (name && !NAME.test(name)) return send(res, 400, { error: 'Il nome può avere lettere, numeri e spazi (da 2 a 40 caratteri).' });
+  if (b.consent !== true) return send(res, 400, { error: 'Conferma di avere 18 anni, oppure il consenso di un genitore o tutore.' });
+  try {
+    const r = await A.signUp(email, password, { display_name: name || email.split('@')[0] }, `${siteUrl(req)}/accedi?confermato=1`);
+    if (r.access_token) {   // email confirmation is switched off in Supabase: signed in right away
+      res.setHeader('Set-Cookie', sessionCookies(req, r));
+      return send(res, 200, { ok: true, signedIn: true });
+    }
+    return send(res, 200, { ok: true, confirm: true });
+  } catch (e) {
+    if (e instanceof A.AuthError) return authError(res, e, 'Non è stato possibile creare l’account. Se ne hai già uno, accedi o recupera la password.');
+    throw e;
+  }
+}
+
+async function login(req, res, b) {
+  const email = clean(b.email).toLowerCase(), password = String(b.password || '');
+  if (!EMAIL.test(email) || !password) return send(res, 400, { error: 'Inserisci email e password.' });
+  try {
+    const s = await A.signIn(email, password);
+    const profile = await A.ensureProfile(s.user);
+    if (profile.banned) return send(res, 403, { error: SUSPENDED });
+    res.setHeader('Set-Cookie', sessionCookies(req, s));
+    return send(res, 200, { ok: true, user: A.publicUser(profile) });
+  } catch (e) {
+    if (e instanceof A.AuthError) return authError(res, e);
+    throw e;
+  }
+}
+
+async function logout(req, res) {
+  const token = parseCookies(req.headers.cookie)[COOKIE_AT];
+  if (token) { try { await A.signOut(token); } catch (e) { /* the cookies are cleared either way */ } }
+  res.setHeader('Set-Cookie', clearCookies(req));
+  return send(res, 200, { ok: true });
+}
+
+async function recover(req, res, b) {
+  const email = clean(b.email).toLowerCase();
+  if (!EMAIL.test(email)) return send(res, 400, { error: 'Inserisci un’email valida.' });
+  try { await A.recover(email, `${siteUrl(req)}/accedi?reset=1`); } catch (e) { console.error('[auth] recover', e.message); }
+  return send(res, 200, { ok: true });   // same answer whether or not the address has an account
+}
+
+// The links in Supabase's emails (confirm address, reset password) land on /accedi with the tokens
+// in the URL fragment. The page hands them here and the server turns them into the cookie session.
+async function sessionFromLink(req, res, b) {
+  const at = clean(b.access_token), rt = clean(b.refresh_token);
+  if (!at || !rt || at.length > 4096 || rt.length > 512) return send(res, 400, { error: GENERIC });
+  try {
+    const user = await A.getUser(at);
+    const profile = await A.ensureProfile(user);
+    if (profile.banned) return send(res, 403, { error: SUSPENDED });
+    const ttl = Math.min(Math.max(Number(b.expires_in) || 3600, 60), 86400);
+    res.setHeader('Set-Cookie', sessionCookies(req, { access_token: at, refresh_token: rt, expires_in: ttl }));
+    return send(res, 200, { ok: true, user: A.publicUser(profile) });
+  } catch (e) {
+    if (e instanceof A.AuthError) return send(res, 401, { error: 'Il link non è più valido: richiedine uno nuovo.' });
+    throw e;
+  }
+}
+
+async function reset(req, res, b) {
+  const at = clean(b.access_token), rt = clean(b.refresh_token), password = String(b.password || '');
+  if (!at || at.length > 4096) return send(res, 400, { error: GENERIC });
+  if (!checkPassword(res, password)) return;
+  try {
+    await A.updatePassword(at, password);
+  } catch (e) {
+    if (e instanceof A.AuthError && (e.status === 401 || e.status === 403)) return send(res, 401, { error: 'Il link non è più valido: richiedine uno nuovo.' });
+    if (e instanceof A.AuthError) return authError(res, e);
+    throw e;
+  }
+  return rt ? sessionFromLink(req, res, b) : send(res, 200, { ok: true });
+}
+
+module.exports = async (req, res) => {
+  if (req.method === 'GET') return me(req, res);
+  if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return send(res, 405, { error: 'Metodo non consentito.' }); }
+  if (!db.configured()) return send(res, 503, { error: 'Gli account non sono ancora attivi su questo sito.' });
+  if (!sameOrigin(req)) return send(res, 403, { error: 'Richiesta non valida.' });
+  let body;
+  try { body = await readJson(req); } catch (e) { return send(res, 400, { error: 'Richiesta non valida.' }); }
+  if (!body || typeof body !== 'object') return send(res, 400, { error: 'Richiesta non valida.' });
+  try {
+    switch (body.action) {
+      case 'signup': return await signup(req, res, body);
+      case 'login': return await login(req, res, body);
+      case 'logout': return await logout(req, res);
+      case 'recover': return await recover(req, res, body);
+      case 'session': return await sessionFromLink(req, res, body);
+      case 'reset': return await reset(req, res, body);
+      default: return send(res, 400, { error: 'Azione non valida.' });
+    }
+  } catch (e) {
+    console.error('[auth]', e);
+    return send(res, 503, { error: 'Il servizio account non è disponibile. Riprova tra poco.' });
+  }
+};

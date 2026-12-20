@@ -11,7 +11,7 @@ function siteUrl(req) {
 }
 
 // ---------- Stripe ----------
-async function stripeCheckout(order, site) {
+async function stripeCheckout(order, site, orderId) {
   const key = env('STRIPE_SECRET_KEY');
   if (!key) throw new Error('Stripe non è configurato.');
   const form = new URLSearchParams({
@@ -30,6 +30,11 @@ async function stripeCheckout(order, site) {
     'metadata[epic]': order.epic,
     'metadata[order]': order.name,
   });
+  if (orderId) {   // ties the payment to the account's order row: the webhook finds the order by this id
+    form.set('client_reference_id', orderId);
+    form.set('metadata[order_id]', orderId);
+    form.set('payment_intent_data[metadata][order_id]', orderId);
+  }
   const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -37,7 +42,47 @@ async function stripeCheckout(order, site) {
   });
   const d = await r.json();
   if (!r.ok || !d.url) throw new Error(`Stripe: ${(d.error && d.error.message) || r.status}`);
-  return d.url;
+  return { url: d.url, id: d.id };
+}
+
+const stripeKey = () => {
+  const k = env('STRIPE_SECRET_KEY');
+  if (!k) throw new Error('Stripe non è configurato.');
+  return k;
+};
+const PI = /^pi_[A-Za-z0-9_]+$/;
+
+// Charge a held payment: at checkout the amount was only authorized (capture_method=manual).
+async function stripeCapture(paymentIntent, orderId) {
+  if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
+  const r = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/capture`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${stripeKey()}`, 'Content-Type': 'application/x-www-form-urlencoded',
+      'Idempotency-Key': `aerial-capture-${orderId}`,   // a retry after a lost answer cannot charge twice
+    },
+    body: '',
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.status !== 'succeeded') throw new Error(`Stripe: ${(d.error && d.error.message) || 'incasso non riuscito'}`);
+  return d;
+}
+
+// Release a hold: the customer is never charged.
+async function stripeCancel(paymentIntent) {
+  if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
+  const key = stripeKey();
+  const r = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/cancel`, {
+    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) return d;
+  if (d.error && d.error.code === 'payment_intent_unexpected_state') {   // a hold that lapsed (about 7 days) is already released
+    const g = await fetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}`, { headers: { Authorization: `Bearer ${key}` } });
+    const pi = await g.json().catch(() => ({}));
+    if (g.ok && pi.status === 'canceled') return pi;
+  }
+  throw new Error(`Stripe: ${(d.error && d.error.message) || 'blocco non rilasciato'}`);
 }
 
 // ---------- PayPal ----------
@@ -56,7 +101,7 @@ async function paypalToken() {
   return d.access_token;
 }
 
-async function paypalCheckout(order, site) {
+async function paypalCheckout(order, site, orderId) {
   const token = await paypalToken();
   const r = await fetch(`${paypalBase()}/v2/checkout/orders`, {
     method: 'POST',
@@ -66,7 +111,7 @@ async function paypalCheckout(order, site) {
       purchase_units: [{
         amount: { currency_code: 'EUR', value: (order.cents / 100).toFixed(2) },
         description: order.name.slice(0, 127),
-        custom_id: `${order.epic} | ${order.email}`.slice(0, 127),
+        custom_id: (orderId || `${order.epic} | ${order.email}`).slice(0, 127),
       }],
       payment_source: { paypal: { experience_context: {
         brand_name: 'Aerial', locale: 'it-IT', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW',
@@ -77,7 +122,7 @@ async function paypalCheckout(order, site) {
   const d = await r.json();
   const link = (d.links || []).find(l => l.rel === 'payer-action');
   if (!r.ok || !link) throw new Error(`PayPal: ${d.message || r.status}`);
-  return link.href;
+  return { url: link.href, id: d.id };
 }
 
 // After the buyer approves on PayPal: authorize the order (the hold), server side.
@@ -90,6 +135,35 @@ async function paypalAuthorize(orderId) {
   const d = await r.json();
   if (!r.ok || d.status !== 'COMPLETED') throw new Error(`PayPal authorize: ${d.message || d.status || r.status}`);
   return d;
+}
+
+const PP_ID = /^[A-Za-z0-9]{8,40}$/;
+
+// Charge a PayPal authorization once the order has a booster.
+async function paypalCapture(authorizationId, orderId) {
+  if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
+  const token = await paypalToken();
+  const r = await fetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/capture`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'PayPal-Request-Id': `aerial-capture-${orderId}` },
+    body: JSON.stringify({ final_capture: true }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.status !== 'COMPLETED') throw new Error(`PayPal: ${d.message || d.status || r.status}`);
+  return d;
+}
+
+// Release a PayPal authorization: the buyer is never charged.
+async function paypalVoid(authorizationId) {
+  if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
+  const token = await paypalToken();
+  const r = await fetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/void`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  });
+  if (r.ok) return true;
+  const d = await r.json().catch(() => ({}));
+  if ((d.details || []).some(x => x.issue === 'AUTHORIZATION_VOIDED')) return true;   // already released
+  throw new Error(`PayPal: ${d.message || r.status}`);
 }
 
 // ---------- order notifications (Discord or any webhook that takes { content }) ----------
@@ -127,4 +201,7 @@ function redirect(res, location) {
   res.end();
 }
 
-module.exports = { siteUrl, stripeCheckout, paypalCheckout, paypalAuthorize, notify, readRaw, readJson, send, redirect };
+module.exports = {
+  siteUrl, stripeCheckout, stripeCapture, stripeCancel, paypalCheckout, paypalAuthorize, paypalCapture, paypalVoid,
+  notify, readRaw, readJson, send, redirect,
+};

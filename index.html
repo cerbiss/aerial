@@ -100,6 +100,11 @@ button{font:inherit;color:inherit}
 .nav a:hover{color:var(--ink)}
 .nav a.on{color:var(--ink);background:rgba(20,23,29,.06)}
 .bar .btn{justify-self:end;height:40px;padding:0 18px;font-size:.92rem}
+.bar-end{display:flex;align-items:center;gap:6px;justify-self:end}
+.acct{font-size:.9rem;font-weight:600;color:var(--ink);text-decoration:none;padding:9px 14px;border-radius:999px;white-space:nowrap;transition:background-color .2s}
+.acct:hover{background:rgba(20,23,29,.06)}
+.nav .acct-m{display:none}
+[data-acct][hidden]{display:none!important}
 .menu-btn{display:none;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:rgba(20,23,29,.06);cursor:pointer;padding:0}
 .menu-btn i,.menu-btn i::before{display:block;width:16px;height:1.5px;background:var(--ink);border-radius:1px;transition:transform .35s var(--ease)}
 .menu-btn i{position:relative;transform:translateY(-3px)}
@@ -357,6 +362,14 @@ footer p a{color:var(--ink);text-underline-offset:2px}
 .co-go{width:100%}
 .co-go:disabled{opacity:.6;cursor:progress}
 .co-fine{font-size:.8rem;color:var(--graphite)}
+.co-who{font-size:.9rem;color:var(--graphite)}
+.co-who b{color:var(--ink);font-weight:600}
+.co-gate{display:none;flex-direction:column;gap:12px}
+.co-gate p{margin:0;color:var(--graphite);font-size:.95rem}
+.co-gate .btn{width:100%}
+.checkout form.locked > :is(.co-f,.co-pay,.co-c,.co-go,.co-fine,.co-who){display:none}
+.checkout form.locked .co-gate{display:flex}
+.co-f input[readonly]{background:var(--studio);color:var(--graphite)}
 @media (max-width:520px){
   .checkout{width:100%;max-width:100%;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:94vh}
   .checkout form{padding:22px 18px calc(18px + env(safe-area-inset-bottom))}
@@ -385,6 +398,8 @@ footer p a{color:var(--ink);text-underline-offset:2px}
     opacity:0;visibility:hidden;transform:translateY(-8px);transition:opacity .2s, transform .3s var(--ease), visibility 0s .3s}
   .bar.open .nav{opacity:1;visibility:visible;transform:none;transition:opacity .2s, transform .3s var(--ease)}
   .nav a{padding:14px 16px;font-size:1rem;color:var(--ink);border-radius:12px}
+  .acct{display:none}
+  .nav .acct-m{display:block;font-weight:600}
   .hero-bottom{flex-direction:column;align-items:stretch;gap:22px}
   .car-still{max-width:88vw;max-height:30vh}
   /* like the other blocks: the car slides under the copy while scrolling (at rest it sits above it) */
@@ -467,9 +482,12 @@ footer p a{color:var(--ink);text-underline-offset:2px}
     <svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#mark"/></svg><span aria-hidden="true">aer<b>ı</b>al</span>
   </a>
   <nav class="nav" id="nav" aria-label="Sezioni">
-    <a href="#services" data-nav="services">Servizi</a><a href="#process" data-nav="process">Come funziona</a><a href="#price" data-nav="price">Prezzi</a><a href="#coaching" data-nav="coaching">Coaching</a><a href="#faq" data-nav="faq">FAQ</a>
+    <a href="#services" data-nav="services">Servizi</a><a href="#process" data-nav="process">Come funziona</a><a href="#price" data-nav="price">Prezzi</a><a href="#coaching" data-nav="coaching">Coaching</a><a href="#faq" data-nav="faq">FAQ</a><a class="acct-m" href="/accedi" data-acct hidden>Accedi</a>
   </nav>
-  <a class="btn btn-blue" href="#price">Calcola il boost</a>
+  <div class="bar-end">
+    <a class="acct" href="/accedi" data-acct hidden>Accedi</a>
+    <a class="btn btn-blue" href="#price">Calcola il boost</a>
+  </div>
   <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav"><i></i></button>
   <i class="bar-progress" id="barp"></i>
 </header>
@@ -691,6 +709,13 @@ footer p a{color:var(--ink);text-underline-offset:2px}
   <form id="coForm" novalidate>
     <div class="co-head"><h2 id="coTitle">Conferma l’ordine</h2><button type="button" class="co-x" id="coClose" aria-label="Chiudi">×</button></div>
     <div class="co-sum"><p class="co-item" id="coItem"></p><p class="co-price" id="coPrice"></p></div>
+    <div class="co-gate" id="coGate">
+      <p><b>Per ordinare serve un account.</b> Così segui l’ordine, vedi quando un booster lo prende in carico e ritrovi tutto quando torni.</p>
+      <a class="btn btn-blue btn-lg" id="coLogin" href="/accedi">Accedi</a>
+      <a class="btn btn-line btn-lg" id="coSignup" href="/accedi?crea=1">Crea un account</a>
+      <p class="co-fine">Il preventivo resta salvato: dopo l’accesso torni qui.</p>
+    </div>
+    <p class="co-who" id="coWho" hidden></p>
     <label class="co-f">Email
       <input type="email" name="email" id="coEmail" autocomplete="email" spellcheck="false" required placeholder="nome@esempio.it">
     </label>
@@ -923,13 +948,35 @@ footer p a{color:var(--ink);text-underline-offset:2px}
   const co = $('#checkout'), coForm = $('#coForm'), coGo = $('#coGo'), coErr = $('#coErr');
   let pending = null;
   const closeCo = () => (co.close ? co.close() : co.removeAttribute('open'));
-  function openCheckout(p) {
+  // Who is signed in: { enabled, user }. Without accounts configured on the server the form works as a guest checkout.
+  let auth = { enabled: false, user: null };
+  const authReady = fetch('/api/auth', { credentials: 'same-origin' }).then(r => r.json()).then(d => { auth = { enabled: !!d.enabled, user: d.user || null }; }, () => {});
+  authReady.then(() => {
+    if (!auth.enabled) return;
+    $$('[data-acct]').forEach(a => { a.hidden = false; a.textContent = auth.user ? 'Il mio account' : 'Accedi'; a.href = auth.user ? '/account' : '/accedi?next=' + encodeURIComponent('/#price'); });
+  });
+  function applyAuth() {
+    const locked = auth.enabled && !auth.user, email = $('#coEmail'), who = $('#coWho');
+    coForm.classList.toggle('locked', locked);
+    email.readOnly = !!auth.user;
+    who.hidden = !auth.user;
+    if (auth.user) {
+      email.value = auth.user.email;
+      who.replaceChildren('Ordini sul tuo account: ', Object.assign(document.createElement('b'), { textContent: auth.user.display_name }));
+      if (!$('#coEpic').value) $('#coEpic').value = auth.user.epic_name || '';
+    }
+    const back = encodeURIComponent('/#price');
+    $('#coLogin').href = '/accedi?next=' + back; $('#coSignup').href = '/accedi?crea=1&next=' + back;
+  }
+  async function openCheckout(p) {
     pending = p;
     $('#coItem').textContent = p.label; $('#coPrice').textContent = p.price;
     coErr.textContent = ''; coGo.disabled = false; coGo.textContent = `Continua al pagamento · ${p.price}`;
-    try { if (!$('#coEmail').value) $('#coEmail').value = localStorage.getItem('aerial-email') || ''; } catch (e) {}
+    await authReady;
+    if (!auth.enabled) { try { if (!$('#coEmail').value) $('#coEmail').value = localStorage.getItem('aerial-email') || ''; } catch (e) {} }
+    applyAuth();
     if (co.showModal) co.showModal(); else co.setAttribute('open', '');
-    ($('#coEmail').value ? $('#coEpic') : $('#coEmail')).focus();
+    (auth.enabled && !auth.user ? $('#coLogin') : $('#coEmail').value ? $('#coEpic') : $('#coEmail')).focus();
   }
   $('#coClose').addEventListener('click', closeCo);
   co.addEventListener('click', e => { if (e.target === co) closeCo(); });   // click on the backdrop
@@ -943,12 +990,15 @@ footer p a{color:var(--ink);text-underline-offset:2px}
     coGo.disabled = true; coGo.textContent = 'Ti porto al pagamento…'; coErr.textContent = '';
     try {
       const r = await fetch('/api/checkout', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'aerial' },
         body: JSON.stringify({ order: pending.order, email: email.value.trim(), epic: epic.value.trim(), method: new FormData(coForm).get('method'), consent: true }),
       });
       const d = await r.json().catch(() => ({}));
+      if (r.status === 401 && auth.enabled) {   // the session ended while the form was open
+        auth.user = null; applyAuth(); coGo.disabled = false; coGo.textContent = `Continua al pagamento · ${pending.price}`; return;
+      }
       if (!r.ok || !d.url) throw new Error(d.error || '');
-      try { localStorage.setItem('aerial-email', email.value.trim()); } catch (e) {}
+      if (!auth.enabled) { try { localStorage.setItem('aerial-email', email.value.trim()); } catch (e) {} }
       location.href = d.url;
     } catch (err) {
       coErr.textContent = err.message || 'Il pagamento non è disponibile in questo momento. Riprova tra poco.';

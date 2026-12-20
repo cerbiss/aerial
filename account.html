@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Il mio account — Aerial</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"></header>
+<main class="wrap" id="main" style="width:min(760px,100%)">
+  <div class="head">
+    <div><h1 id="hello">Il mio account</h1><p class="muted small" id="who" style="margin:6px 0 0"></p></div>
+    <a class="btn btn-sm" id="adminLink" href="/admin" hidden>Apri il pannello admin</a>
+  </div>
+
+  <section class="card" id="boosterCard" hidden>
+    <h2>Ordini assegnati a te</h2>
+    <p class="muted small">Qui trovi il lavoro che l’admin ti ha affidato. Il nome Epic è quello con cui invitare il cliente.</p>
+    <div class="orders" id="assigned"></div>
+  </section>
+
+  <section class="card">
+    <h2>I miei ordini</h2>
+    <div class="orders" id="orders" style="margin-top:14px"></div>
+    <p style="margin:16px 0 0"><a class="btn btn-blue btn-sm" href="/#price">Nuovo ordine</a></p>
+  </section>
+
+  <section class="card">
+    <h2>Il mio profilo</h2>
+    <form id="fProfile" novalidate style="margin-top:14px">
+      <div class="msg err" id="eProfile" role="alert" hidden></div>
+      <label class="f"><span>Nome</span><input type="text" id="pName" maxlength="40" autocomplete="nickname"></label>
+      <label class="f"><span>Nome Epic Games</span><input type="text" id="pEpic" maxlength="32" autocomplete="off"><small>Quello con cui il booster ti trova in gioco. Si compila anche da solo al primo ordine.</small></label>
+      <label class="f"><span>Email</span><input type="email" id="pEmail" disabled></label>
+      <button class="btn btn-blue" id="pGo" type="submit">Salva</button>
+    </form>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const A = window.Aerial, h = A.h, $ = id => document.getElementById(id);
+  A.top();
+  const me = await A.requireLogin();
+  A.nav(me, 'account');
+
+  function paint(user) {
+    $('hello').textContent = 'Ciao, ' + user.display_name;
+    $('who').textContent = user.email + ' · ' + (A.ROLE_LABEL[user.role] || user.role);
+    $('pName').value = user.display_name; $('pEpic').value = user.epic_name || ''; $('pEmail').value = user.email;
+    $('adminLink').hidden = user.role !== 'admin';
+  }
+  paint(me);
+
+  function orderRow(o, withMoney) {
+    return h('article', { class: 'order' },
+      h('div', { class: 'row1' },
+        h('div', { class: 'ttl' }, h('span', { class: 'num' }, '#' + o.number), o.title),
+        withMoney ? h('div', { class: 'price' }, A.money(o.amount_cents)) : null),
+      h('div', { class: 'meta' },
+        A.badge(o.status),
+        h('span', null, A.when(o.created_at)),
+        o.booster ? h('span', null, 'Booster: ', h('b', null, o.booster.display_name)) : null,
+        o.epic ? h('span', null, 'Giocatore: ', h('b', null, o.epic)) : null));
+  }
+  const empty = text => h('div', { class: 'empty' }, text);
+
+  try {
+    const d = await A.api('/api/account');
+    $('orders').replaceChildren(...(d.orders.length ? d.orders.map(o => orderRow(o, true)) : [empty('Non hai ancora ordini.')]));
+    if (d.assigned) {
+      $('boosterCard').hidden = false;
+      $('assigned').replaceChildren(...(d.assigned.length ? d.assigned.map(o => orderRow(o, false)) : [empty('Nessun ordine assegnato per ora.')]));
+    }
+  } catch (e) { A.toast(e.message, true); }
+
+  $('fProfile').addEventListener('submit', async ev => {
+    ev.preventDefault(); $('eProfile').hidden = true;
+    const btn = $('pGo'); btn.disabled = true;
+    try {
+      const d = await A.api('/api/account', { method: 'PATCH', body: { display_name: $('pName').value, epic_name: $('pEpic').value } });
+      paint(d.user); A.nav(d.user, 'account'); A.toast('Profilo salvato.');
+    } catch (e) { $('eProfile').textContent = e.message; $('eProfile').hidden = false; }
+    btn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

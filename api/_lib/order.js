@@ -22,7 +22,7 @@ function buildOrder(body) {
   if (method !== 'stripe' && method !== 'paypal') fail('Metodo di pagamento non valido.');
 
   const o = body.order || {};
-  let cents, name;
+  let cents, name, details;
   if (o.kind === 'boost') {
     const { from, to, playlist } = o;
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > P.RANKS.length - 1 || from >= to) fail('Ranghi non validi.');
@@ -30,18 +30,20 @@ function buildOrder(body) {
     const extras = Array.isArray(o.extras) ? [...new Set(o.extras)] : [];
     if (extras.some(k => !has(P.EXTRAS, k))) fail('Extra non validi.');
     cents = P.boost({ from, to, playlist, extras }).cents;
+    details = { from: P.RANKS[from].label, to: P.RANKS[to].label, playlist, extras: extras.map(k => P.EXTRAS[k].label) };
     name = `Boost ${P.RANKS[from].label} → ${P.RANKS[to].label}, ${playlist}`
       + (extras.length ? ` (${extras.map(k => P.EXTRAS[k].label).join(', ')})` : '');
   } else if (o.kind === 'coaching') {
     if (!has(P.COACHING, o.plan)) fail('Piano non valido.');
     cents = P.toCents(P.COACHING[o.plan].eur);
     name = P.COACHING[o.plan].label;
+    details = { plan: o.plan };
   } else {
     fail('Ordine non valido.');
   }
   if (!(cents >= 50)) fail('Importo non valido.');   // Stripe's minimum charge in EUR
 
-  return { email, epic, method, cents, name };
+  return { email, epic, method, cents, name, kind: o.kind, details };
 }
 
 module.exports = { buildOrder, OrderError };
