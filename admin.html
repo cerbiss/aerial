@@ -42,7 +42,7 @@
       <thead><tr><th>Utente</th><th>Epic</th><th>Ruolo</th><th>Stato</th><th>Iscritto</th></tr></thead>
       <tbody id="users"></tbody>
     </table></div>
-    <p class="small muted" style="margin-top:12px">Per far lavorare qualcuno come booster, imposta il suo ruolo su <b>Booster</b>: da quel momento compare nell’elenco per assegnare gli ordini.</p>
+    <p class="small muted" style="margin-top:12px">Per far lavorare qualcuno come booster, imposta il suo ruolo su <b>Booster</b>: da quel momento compare nell’elenco per assegnare gli ordini. Anche gli admin compaiono nell’elenco: se lavori tu agli ordini, puoi assegnarli a te stesso e li trovi in “Il mio account”.</p>
   </section>
 </main>
 
@@ -111,7 +111,7 @@
   function boosterSelect(o) {
     const sel = h('select', { class: 'sel', 'aria-label': 'Booster per l’ordine #' + o.number },
       h('option', { value: '' }, '— Scegli il booster —'),
-      state.boosters.map(b => h('option', { value: b.id, selected: o.booster_id === b.id }, b.display_name + ' · ' + b.email)));
+      state.boosters.map(b => h('option', { value: b.id, selected: o.booster_id === b.id }, b.display_name + ' · ' + b.email + (b.role === 'admin' ? ' (admin)' : ''))));
     return sel;
   }
 
@@ -150,7 +150,7 @@
           run('assign', { action: 'assign', order_id: o.id, booster_id: sel.value }, 'Booster assegnato all’ordine #' + o.number + '.');
         },
       }, o.status === 'authorized' ? 'Assegna' : 'Cambia booster'));
-      if (!state.boosters.length) acts.append(h('span', { class: 'small muted' }, 'Nessun booster: nella scheda Utenti imposta il ruolo “Booster” a qualcuno.'));
+      if (!state.boosters.length) acts.append(h('span', { class: 'small muted' }, 'Nessun booster: nella scheda Utenti imposta il ruolo “Booster” a qualcuno (gli admin si possono assegnare da soli).'));
     }
     if (o.status === 'assigned') {
       acts.append(h('button', { type: 'button', class: 'btn btn-sm btn-blue', onclick: () => {

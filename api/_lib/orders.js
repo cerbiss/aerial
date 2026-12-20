@@ -14,6 +14,7 @@ class OrderOpError extends Error {
 
 const STATUSES = ['pending', 'authorized', 'assigned', 'capturing', 'active', 'completed', 'canceled'];
 const ROLES = ['customer', 'booster', 'admin'];
+const WORKERS = ['booster', 'admin'];   // roles an order can be assigned to
 const now = () => new Date().toISOString();
 const eq = v => `eq.${v}`;
 const inList = list => `in.(${list.join(',')})`;
@@ -62,7 +63,7 @@ async function markAuthorized(match, patch) {
 async function assign(orderId, boosterId, actor) {
   need(db.isUuid(orderId) && db.isUuid(boosterId), 400, 'Scegli un ordine e un booster.');
   const [b] = await db.select('profiles', { id: eq(boosterId), select: 'id,role,banned,display_name', limit: '1' });
-  need(b && b.role === 'booster' && !b.banned, 400, 'Scegli un booster valido.');
+  need(b && WORKERS.includes(b.role) && !b.banned, 400, 'Scegli un booster valido.');
   const [row] = await db.update('orders', { id: eq(orderId), status: inList(['authorized', 'assigned']) }, { booster_id: boosterId, status: 'assigned' });
   need(row, 409, 'L’ordine non si può più assegnare: ricarica la pagina.');
   await event(orderId, actor.id, 'assigned', { booster_id: boosterId, booster: b.display_name });
@@ -193,8 +194,9 @@ async function listUsers({ q, role }) {
   return rows;
 }
 
+// Admins can take orders too (a one-person team is both), so they are in the list next to the boosters.
 async function listBoosters() {
-  return db.select('profiles', { role: eq('booster'), banned: eq('false'), select: 'id,display_name,email', order: 'display_name.asc', limit: '200' });
+  return db.select('profiles', { role: inList(WORKERS), banned: eq('false'), select: 'id,display_name,email,role', order: 'display_name.asc', limit: '200' });
 }
 
 async function history(orderId) {
