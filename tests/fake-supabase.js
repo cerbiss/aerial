@@ -16,9 +16,14 @@ class FakeSupabase {
     this.users = new Map();      // id → { id, email, password, confirmed, meta }
     this.access = new Map();     // access token → user id
     this.refresh = new Map();    // refresh token → user id
-    this.tables = { profiles: [], orders: [], order_events: [] };
-    this.seq = { orders: 0, order_events: 0, token: 0 };
+    this.pair = new Map();       // access token → the refresh token issued with it (one session)
+    this.tables = { profiles: [], orders: [], order_events: [], audit_log: [] };
+    this.seq = { orders: 0, order_events: 0, audit_log: 0, token: 0 };
+    this.limits = new Map();     // rate_limit_hit counters: key → { count, reset }
+    this.refuseForwarded = false; // true: Supabase refuses calls that carry sb-forwarded-for (switch off / wrong key)
+    this.rpcMissing = false;     // true: the shared limiter is "not installed" (the site falls back to memory)
     this.mail = [];              // recover / signup emails "sent"
+    this.authCalls = [];         // every call to /auth/v1: { path, apikey, forwardedFor, bearer }
     this.calls = [];             // every non-Supabase request: { url, init }
     this.other = async () => res(404, { error: 'unmocked' });
   }
@@ -53,7 +58,7 @@ class FakeSupabase {
   events(orderId) { return this.tables.order_events.filter(e => e.order_id === orderId).map(e => e.type); }
   token(userId) {   // a ready-made session for a user (what a cookie would carry)
     const at = `at_${++this.seq.token}`, rt = `rt_${++this.seq.token}`;
-    this.access.set(at, userId); this.refresh.set(rt, userId);
+    this.access.set(at, userId); this.refresh.set(rt, userId); this.pair.set(at, rt);
     return { at, rt, cookie: `aerial_at=${at}; aerial_rt=${rt}` };
   }
 
@@ -75,7 +80,10 @@ class FakeSupabase {
   bearer(init) { const a = (init.headers || {}).Authorization || ''; return a.startsWith('Bearer ') ? this.access.get(a.slice(7)) : null; }
 
   async auth(u, init) {
-    if ((init.headers || {}).apikey !== PUBLISHABLE) return res(401, { msg: 'No API key found in request' });
+    const sent = init.headers || {};
+    this.authCalls.push({ path: u.pathname, apikey: sent.apikey, forwardedFor: sent['sb-forwarded-for'], bearer: !!sent.Authorization });
+    if (sent.apikey !== PUBLISHABLE && !(sent.apikey === SECRET && process.env.SUPABASE_FORWARD_IP === '1')) return res(401, { msg: 'No API key found in request' });
+    if (this.refuseForwarded && sent['sb-forwarded-for']) return res(401, { msg: 'Forwarding is not enabled' });
     const body = init.body ? JSON.parse(init.body) : {};
     const route = u.pathname.slice('/auth/v1'.length), method = init.method || 'GET';
     if (route === '/signup') {
@@ -113,7 +121,15 @@ class FakeSupabase {
     }
     if (route === '/logout') {
       const a = (init.headers || {}).Authorization || '';
-      this.access.delete(a.slice(7));
+      const current = a.slice(7), owner = this.access.get(current);
+      if (u.searchParams.get('scope') === 'others') {   // every other session of this account, not the one calling
+        for (const [tok, id] of [...this.access]) {
+          if (id !== owner || tok === current) continue;
+          this.access.delete(tok); this.refresh.delete(this.pair.get(tok));
+        }
+        return res(204, null);
+      }
+      this.access.delete(current);
       return res(204, null);
     }
     if (route === '/recover') { this.mail.push({ type: 'recover', to: body.email, redirect: u.searchParams.get('redirect_to') }); return res(200, {}); }
@@ -140,7 +156,16 @@ class FakeSupabase {
   async rest(u, init) {
     const key = (init.headers || {}).apikey;
     if (key !== SECRET) return res(401, { message: 'Invalid API key' });
-    const table = u.pathname.slice('/rest/v1/'.length), rows = this.tables[table];
+    const table = u.pathname.slice('/rest/v1/'.length);
+    if (table === 'rpc/rate_limit_hit') {
+      if (this.rpcMissing) return res(404, { code: 'PGRST202', message: 'Could not find the function public.rate_limit_hit' });
+      const a = JSON.parse(init.body), t = Date.now();
+      let b = this.limits.get(a.p_key);
+      if (!b || t >= b.reset) { b = { count: 0, reset: t + a.p_window_seconds * 1000 }; this.limits.set(a.p_key, b); }
+      b.count += 1;
+      return res(200, [{ allowed: b.count <= a.p_max, retry_after: Math.max(1, Math.ceil((b.reset - t) / 1000)) }]);
+    }
+    const rows = this.tables[table];
     if (!rows) return res(404, { message: `relation "${table}" does not exist` });
     const method = init.method || 'GET', params = [...u.searchParams], prefer = (init.headers || {}).Prefer || '';
     const select = u.searchParams.get('select');
@@ -171,7 +196,7 @@ class FakeSupabase {
           row = { id: crypto.randomUUID(), number: ++this.seq.orders, details: {}, currency: 'eur', status: 'pending', booster_id: null, stripe_session_id: null,
             stripe_payment_intent: null, paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null,
             canceled_at: null, created_at: now, updated_at: now, ...raw };
-        } else row = { id: ++this.seq.order_events, data: {}, created_at: now, actor_id: null, ...raw };
+        } else row = { id: ++this.seq[table], data: {}, created_at: now, actor_id: null, ...raw };
         rows.push(row); made.push(row);
       }
       return out(made);

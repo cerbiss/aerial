@@ -3,7 +3,13 @@ const security = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(self)' },
+  // the browser may only ever talk to this site over https (two years); it ignores this on http://localhost
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+  // no other site's page can hold a reference to this one's window, or read its responses as a resource
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'Cross-Origin-Resource-Policy', value: 'same-site' },
+  { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), interest-cohort=(), payment=(self)' },
 ];
 const forever = 'public, max-age=31536000, immutable';
 
@@ -19,10 +25,14 @@ const csp = [
   "font-src 'self'",
   "connect-src 'self' blob:",
   "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  // every request this page makes goes over https; only on Vercel (a production build tried on http://localhost must still load)
+  ...(process.env.VERCEL ? ['upgrade-insecure-requests'] : []),
 ].join('; ');
 if (process.env.NODE_ENV === 'production') security.push({ key: 'Content-Security-Policy', value: csp });
 

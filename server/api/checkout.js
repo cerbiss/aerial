@@ -9,6 +9,7 @@ const { requireUser } = require('./_lib/auth.js');
 const { sameOrigin } = require('./_lib/http.js');
 const O = require('./_lib/orders.js');
 const db = require('./_lib/db.js');
+const limit = require('./_lib/limit.js');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { error: 'Metodo non consentito.' }); }
@@ -18,6 +19,9 @@ module.exports = async (req, res) => {
     if (!sameOrigin(req)) return send(res, 403, { error: 'Richiesta non valida.' });
     who = await requireUser(req, res);
     if (!who) return;
+    // Every call saves an order and opens a payment page: 12 an hour per account is far more than a
+    // customer needs, and stops a script from filling the orders table (shared by every instance).
+    if (limit.refuse(res, send, await limit.check('checkout', who.profile.id, 12, 3600), 'Hai aperto troppi pagamenti in poco tempo: riprova tra un po’.')) return;
   }
 
   let order;

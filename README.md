@@ -74,7 +74,7 @@ How it is built: Supabase Auth and Postgres, used only from the server with `fet
 Setup:
 
 1. Create a Supabase project (pick an EU region), then Project Settings → API Keys: copy the project URL, the publishable key and the secret key.
-2. SQL Editor → paste `supabase/schema.sql` → Run (Supabase warns about "destructive operations": those are the `drop trigger if exists` lines for the script's own objects). When creating the project, leaving "Grant API access to new tables automatically" off is fine: the script grants the server what it needs.
+2. SQL Editor → paste `supabase/schema.sql` → Run (Supabase warns about "destructive operations": those are the `drop trigger if exists` lines for the script's own objects). The file is safe to run again: do it after every update that changes it (it adds the order guard, the audit log and the shared rate limiter). When creating the project, leaving "Grant API access to new tables automatically" off is fine: the script grants the server what it needs.
 3. Authentication → URL Configuration: set Site URL to your site and add `https://<site>/accedi**` under Redirect URLs (confirmation and reset links come back there with a query string, so the `**` matters). Authentication → Providers → Email: keep "Confirm email" on. Supabase's built-in email sender is limited to a few messages an hour: for real traffic add your own SMTP under Authentication → SMTP.
 4. Vercel → Environment Variables: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`. Redeploy.
 5. Create your account on the site, confirm the email, then in the SQL Editor run `update public.profiles set role = 'admin' where lower(email) = lower('your@email');`. Reload `/admin`. From the Utenti tab you can make other people boosters.
@@ -87,7 +87,7 @@ Until the three Supabase variables are set, accounts are off: checkout stays a g
 
 ## Running it for real customers
 
-- **Rate limiting.** `server/ratelimit.js` caps sign-in, checkout, admin and account writes per client address, but it lives in each serverless instance's memory, so it is a best-effort brake, not a guarantee. For a hard limit add a rule under Vercel → Firewall (rate limit `/api/*`, for example 60 requests a minute per IP). Supabase also rate-limits sign-ups and password emails on its side.
+- **Rate limiting, two layers.** The strict limits (sign-in 30 a ten minutes per address and 8 per address + email, sign-up 5 an hour per address, password emails 5 an hour per address and 3 per mailbox, checkout 12 an hour per account) are counted in Postgres (`public.rate_limits`, one atomic call to `rate_limit_hit`, see `schema.sql`), so every serverless instance shares them; keys are hashed, no email or address is stored. If you have not run the updated `schema.sql` yet they fall back to `server/ratelimit.js`, which lives in each instance's memory and is only a best-effort brake. That in-memory limiter also caps every API route per address (reads and writes separately). On top of both, add a rule under Vercel → Firewall (rate limit `/api/*`, for example 60 requests a minute per IP). Supabase also rate-limits sign-ups and password emails on its side.
 - **Timeouts and limits.** Every call to Supabase, Stripe and PayPal has a deadline (`server/api/_lib/net.js`), request bodies are capped (64 KB, the Stripe webhook 512 KB), and the lists are capped too (the admin sees the newest 150 orders and 1000 users, a customer their newest 100 orders). That is plenty to start; add paging if you outgrow it.
 - **Double payments.** Payment is authorize-then-capture, orders move through conditional updates, and capture carries an idempotency key: clicking twice, a retried webhook or two admins at once cannot charge twice.
 - **Health.** `GET /api/health` answers `{ ok, database }` (200, or 503 when the database is down). Point a free uptime monitor at it (UptimeRobot, Better Stack) to get an email when the site or the database stops answering.
@@ -95,6 +95,23 @@ Until the three Supabase variables are set, accounts are off: checkout stays a g
 - **Errors.** Failures are logged with `console.error` and appear in Vercel → Logs; the Hobby plan keeps them only briefly. Add a log drain or an error tracker if you want history.
 - **Spending.** Vercel Hobby and Supabase Free stop at their limits instead of billing overage. If you upgrade, set Vercel's spend management and Stripe's radar rules first.
 - **Email.** Add your own SMTP in Supabase before real traffic (see Accounts, step 3).
+
+## Security
+
+What the code and the database enforce (each point has a test in `tests/`, and the SQL was run against a real Postgres):
+
+- **Payments.** Prices only come from `lib/pricing.js` on the server. The Stripe webhook checks the signature (any of several `v1` values, 5 minute tolerance) and moves an order from `pending` to `authorized` only when Stripe's total and currency equal the order's; a mismatch leaves it `pending` and sends a ⚠️ message to `ORDER_WEBHOOK_URL` and the log. Charging is guarded by a conditional update plus an idempotency key.
+- **The database refuses what the code must never do** (`orders_guard` in `schema.sql`): an order's owner, amount, currency, method and kind never change, and a status only moves along `pending → authorized → assigned → capturing → active → completed` (cancel from the first three, `capturing` back to `assigned` when a charge fails). To fix an order by hand: `alter table public.orders disable trigger orders_guard;`, edit, then `enable trigger orders_guard` again.
+- **Audit log.** Role and suspension changes are written to `public.audit_log` (who, whom, what). The server can add rows and read them, never edit or delete.
+- **Functions and tables.** Row level security with no public policy on every table, `revoke` from `anon` and `authenticated`, and `EXECUTE` on all helper functions revoked from the public API.
+- **Sessions.** `HttpOnly`, `Secure`, `SameSite=Lax` cookies; resetting a password ends the account's other sessions; a suspended account is refused on its next request.
+- **Supabase's own per-IP limits.** By default Supabase sees only our server's address, so its 30-sign-ins-per-5-minutes allowance is shared by every visitor. Set `SUPABASE_FORWARD_IP=1` after turning on "Enable IP address forwarding" (Authentication → Rate Limits) and sign-up, sign-in, recovery and refresh calls carry the visitor's own address (`sb-forwarded-for`, with the secret key, as Supabase requires).
+- **Passwords.** 8 to 72 characters, and the most used passwords, runs (`12345678`, `qwertyui`), repeats and ones built from the email are refused (`server/api/_lib/passwords.js`).
+- **Site address.** In production the links in emails and payment returns come from `SITE_URL` or Vercel's production domain, never from a request header.
+- **Browser.** Content-Security-Policy (no framing, no plugins, same-origin only), HSTS, `nosniff`, no referrer leaks, cross-origin isolation headers, a locked-down Permissions-Policy.
+- **Automation.** `.github/workflows/ci.yml` runs the tests, a production build and `npm audit` on every pull request; `codeql.yml` runs GitHub's code scanning; Dependabot opens pull requests for new dependency versions.
+
+What only the dashboards can do (see the checklist in the pull request that added this section): turn on GitHub secret scanning and branch protection, a Vercel Firewall rate-limit rule, Supabase custom SMTP and its security advisor, two-factor sign-in on GitHub, Vercel, Supabase and Stripe, and a regular `npm run backup`. Known limits: the Content-Security-Policy still allows inline scripts (Next.js needs them without a per-request nonce), and the admin panel is protected by the admin's password only (no second factor yet).
 
 ## Editing
 

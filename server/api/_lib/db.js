@@ -44,4 +44,7 @@ const update = (table, query, patch) => rest('PATCH', table, { query, body: patc
 const insertIgnore = (table, row) =>
   rest('POST', table, { query: { on_conflict: 'id' }, body: row, prefer: 'resolution=ignore-duplicates,return=representation' }).then(r => r || []);
 
-module.exports = { DbError, isUuid, configured, select, insert, update, insertIgnore };
+// Call a Postgres function (see supabase/schema.sql). Resolves to whatever the function returns.
+const rpc = (fn, args) => rest('POST', `rpc/${fn}`, { body: args || {} });
+
+module.exports = { DbError, isUuid, configured, select, insert, update, insertIgnore, rpc };

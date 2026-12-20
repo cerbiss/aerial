@@ -100,7 +100,10 @@ test('redirects and empty answers pass through', async () => {
 test('timedFetch gives up on a request that never answers', async () => {
   const orig = global.fetch;
   global.fetch = (u, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  // AbortSignal.timeout() does not keep the process alive by itself (a real request would): on Node 22 the test
+  // runner would see an empty event loop before the 30 ms are over. This timer plays the part of the socket.
+  const alive = setTimeout(() => {}, 5000);
   try {
     await assert.rejects(timedFetch('https://slow.test', {}, 30), e => e.name === 'TimeoutError');
-  } finally { global.fetch = orig; }
+  } finally { clearTimeout(alive); global.fetch = orig; }
 });

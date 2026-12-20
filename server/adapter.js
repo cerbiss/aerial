@@ -16,8 +16,10 @@ const json = (status, data, headers) => new Response(JSON.stringify(data), {
  * @param maxBody  largest request body accepted, in bytes
  * @param raw      keep the body as a stream (for signed webhooks) instead of parsing JSON
  * @param limit    { max, windowMs }: allowed writes per client IP (best effort, see ratelimit.js)
+ * @param readLimit  the same for reads (GET, HEAD), counted separately and set higher: a read with a bad
+ *                 cookie still costs a call to Supabase, so even reads must not be free for a script
  */
-function nodeRoute(handler, { name = 'route', maxBody = 64 * 1024, raw = false, limit = null } = {}) {
+function nodeRoute(handler, { name = 'route', maxBody = 64 * 1024, raw = false, limit = null, readLimit = null } = {}) {
   return async function route(request) {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
@@ -25,8 +27,9 @@ function nodeRoute(handler, { name = 'route', maxBody = 64 * 1024, raw = false, 
     request.headers.forEach((v, k) => { headers[k] = v; });
     const writes = method !== 'GET' && method !== 'HEAD';
 
-    if (limit && writes) {
-      const r = hit(`${name}:${clientIp(headers)}`, limit.max, limit.windowMs);
+    const cap = writes ? limit : readLimit;
+    if (cap) {
+      const r = hit(`${name}${writes ? '' : ':read'}:${clientIp(headers)}`, cap.max, cap.windowMs);
       if (!r.ok) return json(429, { error: 'Troppe richieste: riprova tra poco.' }, { 'Retry-After': String(r.retryAfter) });
     }
 

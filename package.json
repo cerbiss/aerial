@@ -9,7 +9,7 @@
     "start": "next start",
     "dev:fake": "node scripts/fake-site.js dev",
     "start:fake": "node scripts/fake-site.js start",
-    "test": "node --test tests",
+    "test": "node --test \"tests/*.test.js\"",
     "backup": "node scripts/backup.js"
   },
   "engines": {
