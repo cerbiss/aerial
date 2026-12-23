@@ -265,6 +265,22 @@ test('checkout → PayPal keeps the order id in custom_id, and a failing provide
   const bad = await call(checkout, { method: 'POST', body: checkoutBody(), cookie: w2.as(w2.customer) });
   assert.equal(bad.status, 503);
   assert.equal(w2.fake.tables.orders[0].status, 'canceled');
+  assert.match(bad.json.error, /altro metodo/);
+});
+
+test('when Stripe says no, the admin finds its reason in the order history, and the customer only a plain message', async () => {
+  const w = world(), keys = ['PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET'].map(k => [k, process.env[k]]);
+  keys.forEach(([k]) => delete process.env[k]);
+  try {
+    w.fake.other = async () => res(403, { error: { message: 'Your account cannot currently make live charges.' } });
+    const r = await call(checkout, { method: 'POST', body: checkoutBody(), cookie: w.as(w.customer) });
+    assert.equal(r.status, 503);
+    assert.equal(r.json.error, 'Il pagamento non è disponibile in questo momento. Riprova tra poco.');   // no other method to suggest, and not Stripe's words
+    const [o] = w.fake.tables.orders;
+    assert.equal(o.status, 'canceled');
+    const { events } = (await call(admin, { url: `/api/admin?view=history&order_id=${o.id}`, cookie: w.as(w.admin) })).json;
+    assert.equal(events.find(e => e.type === 'checkout_failed').data.error, 'Stripe: Your account cannot currently make live charges.');
+  } finally { keys.forEach(([k, v]) => { process.env[k] = v; }); }
 });
 
 test('checkout still rejects tampered orders before touching the database', async () => {

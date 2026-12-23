@@ -72,8 +72,10 @@ async function attachProvider(id, patch) {
   return row;
 }
 
-// The payment page could not be opened: the order never existed as far as the customer knows.
-async function abandon(id) {
+// The payment page could not be opened: the order never existed as far as the customer knows. Why it could not is kept in
+// the order's history, for the admin: Stripe says there what is wrong with the account or the key.
+async function abandon(id, reason) {
+  await event(id, null, 'checkout_failed', { error: String(reason || '').slice(0, 300) });
   await db.update('orders', { id: eq(id), status: eq('pending') }, { status: 'canceled', canceled_at: now() });
 }
 
