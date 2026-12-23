@@ -33,7 +33,7 @@ const EVENT_LABEL = {
   created: msg('Ordine creato'), paid: msg('Pagato'), assigned: msg('Assegnato a {booster}'), started: msg('Iniziato'),
   delivered: msg('Segnato come finito'), reopened: msg('Il cliente dice che manca qualcosa: {reason}'), completed: msg('Completato'),
   refunded: msg('Rimborsati {price}'), refund_failed: msg('Rimborso fallito: {error}'), canceled: msg('Annullato'),
-  attached: msg('Streamer dell’ordine: {name}'),
+  attached: msg('Streamer dell’ordine: {name}'), checkout_failed: msg('La pagina di pagamento non si è aperta: {error}'),
 };
 
 function useHistory(orderId) {

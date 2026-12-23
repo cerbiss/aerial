@@ -596,5 +596,6 @@
   "Questo ordine è già legato al link con cui è stato fatto.": "This order is already tied to the link it was placed with.",
   "Uno streamer non guadagna sui propri ordini.": "A streamer does not earn on their own orders.",
   "Il sito è stato aggiornato: ricarica la pagina.": "The site has been updated: reload the page.",
-  "I pagamenti di questo streamer sono cambiati: controlla l’elenco e riprova.": "This streamer’s payments have changed: check the list and try again."
+  "I pagamenti di questo streamer sono cambiati: controlla l’elenco e riprova.": "This streamer’s payments have changed: check the list and try again.",
+  "La pagina di pagamento non si è aperta: {error}": "The payment page did not open: {error}"
 }

@@ -66,7 +66,7 @@ module.exports = async (req, res) => {
     return send(res, 200, { url: out.url });
   } catch (e) {
     console.error('[checkout]', e);
-    if (row) await O.abandon(row.id).catch(() => {});
-    return send(res, 503, { error: 'Il pagamento non è disponibile in questo momento. Riprova tra poco o scegli l’altro metodo.' });
+    if (row) await O.abandon(row.id, e.message).catch(() => {});
+    return send(res, 503, { error: paypalReady() ? 'Il pagamento non è disponibile in questo momento. Riprova tra poco o scegli l’altro metodo.' : 'Il pagamento non è disponibile in questo momento. Riprova tra poco.' });
   }
 };
