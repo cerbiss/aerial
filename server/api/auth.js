@@ -1,8 +1,9 @@
 // /api/auth — sign up, sign in, sign out and password recovery.
-//   GET                                   → { enabled, user }  (user is null when nobody is signed in)
+//   GET                                   → { enabled, user, paypal }  (user is null when nobody is signed in;
+//                                           paypal says whether it can be offered as a payment method)
 //   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
 // Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
-const { send, readJson, siteUrl } = require('./_lib/pay.js');
+const { send, readJson, siteUrl, paypalReady } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const db = require('./_lib/db.js');
 const limit = require('./_lib/limit.js');
@@ -27,13 +28,14 @@ function authError(res, e, fallback) {
 }
 
 async function me(req, res) {
-  if (!db.configured()) return send(res, 200, { enabled: false, user: null });
+  const paypal = paypalReady();
+  if (!db.configured()) return send(res, 200, { enabled: false, user: null, paypal });
   try {
     const who = await A.resolve(req, res);
-    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null });
+    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null, paypal });
   } catch (e) {
     console.error('[auth]', e);
-    return send(res, 200, { enabled: true, user: null, unavailable: true });
+    return send(res, 200, { enabled: true, user: null, unavailable: true, paypal });
   }
 }
 
@@ -60,6 +62,9 @@ async function throttle(req, res, scope, tries) {
   return false;
 }
 
+// Added to the address in the emails we send, so the page they open is in the reader's language.
+const langOf = b => (b.lang === 'en' ? '&lang=en' : '');
+
 async function signup(req, res, b) {
   const email = clean(b.email).toLowerCase(), password = String(b.password || ''), name = clean(b.display_name);
   if (email.length > 254 || !EMAIL.test(email)) return send(res, 400, { error: 'Inserisci un’email valida.' });
@@ -68,7 +73,7 @@ async function signup(req, res, b) {
   if (b.consent !== true) return send(res, 400, { error: 'Conferma di avere 18 anni, oppure il consenso di un genitore o tutore.' });
   if (await throttle(req, res, 'signup', ip => [[ip, 5]])) return;   // 5 new accounts an hour from one address
   try {
-    const r = await A.signUp(email, password, { display_name: name || email.split('@')[0] }, `${siteUrl(req)}/accedi?confermato=1`, clientIp(req.headers));
+    const r = await A.signUp(email, password, { display_name: name || email.split('@')[0] }, `${siteUrl(req)}/accedi?confermato=1${langOf(b)}`, clientIp(req.headers));
     if (r.access_token) {   // email confirmation is switched off in Supabase: signed in right away
       res.setHeader('Set-Cookie', sessionCookies(req, r));
       return send(res, 200, { ok: true, signedIn: true });
@@ -111,7 +116,7 @@ async function recover(req, res, b) {
   // 5 emails an hour per address, 3 per mailbox: nobody can fill someone's inbox, or use up the
   // project's email allowance (Supabase's built-in sender is only a few messages an hour).
   if (await throttle(req, res, 'recover', ip => [[ip, 5], [email, 3]])) return;
-  try { await A.recover(email, `${siteUrl(req)}/accedi?reset=1`, clientIp(req.headers)); } catch (e) { console.error('[auth] recover', e.message); }
+  try { await A.recover(email, `${siteUrl(req)}/accedi?reset=1${langOf(b)}`, clientIp(req.headers)); } catch (e) { console.error('[auth] recover', e.message); }
   return send(res, 200, { ok: true });   // same answer whether or not the address has an account
 }
 

@@ -43,8 +43,11 @@ const update = (table, query, patch) => rest('PATCH', table, { query, body: patc
 // Insert unless the primary key exists already (used for the profile fallback).
 const insertIgnore = (table, row) =>
   rest('POST', table, { query: { on_conflict: 'id' }, body: row, prefer: 'resolution=ignore-duplicates,return=representation' }).then(r => r || []);
+// Insert, or overwrite the row that already has the same `keys` (the columns of a primary key or unique constraint).
+const upsert = (table, keys, row) =>
+  rest('POST', table, { query: { on_conflict: keys.join(',') }, body: row, prefer: 'resolution=merge-duplicates,return=representation' }).then(r => r || []);
 
 // Call a Postgres function (see supabase/schema.sql). Resolves to whatever the function returns.
 const rpc = (fn, args) => rest('POST', `rpc/${fn}`, { body: args || {} });
 
-module.exports = { DbError, isUuid, configured, select, insert, update, insertIgnore, rpc };
+module.exports = { DbError, isUuid, configured, select, insert, update, insertIgnore, upsert, rpc };

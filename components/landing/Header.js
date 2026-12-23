@@ -3,12 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import Mark, { Wordmark } from '../Mark.js';
 import { onScroll } from '../../lib/scroll.js';
 import { getSession } from '../../lib/session.js';
+import { msg } from '../../lib/i18n.js';
+import { useLang } from '../LangProvider.js';
+import { LangSwitch, ThemeToggle } from '../Tools.js';
 
-const LINKS = [['services', 'Servizi'], ['process', 'Come funziona'], ['price', 'Prezzi'], ['coaching', 'Coaching'], ['faq', 'FAQ']];
+const LINKS = [['services', msg('Servizi')], ['process', msg('Come funziona')], ['price', msg('Prezzi')], ['coaching', msg('Coaching')], ['faq', msg('FAQ')]];
 
 // The fixed bar: turns solid on scroll, shows how far down the page you are, marks the current section,
 // and holds the mobile menu. The account link appears once we know accounts are switched on.
 export default function Header() {
+  const { lang, t, href } = useLang();
   const bar = useRef(null), progress = useRef(null), menuBtn = useRef(null);
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
@@ -27,7 +31,7 @@ export default function Header() {
 
   useEffect(() => {
     let live = true;
-    getSession().then(a => { if (live && a.enabled) setAcct(a.user ? { text: 'Il mio account', href: '/account' } : { text: 'Accedi', href: '/accedi?next=' + encodeURIComponent('/#price') }); });
+    getSession().then(a => { if (live && a.enabled) setAcct(a.user ? { text: msg('Il mio account'), href: '/account' } : { text: msg('Accedi'), href: '/accedi', next: true }); });
     return () => { live = false; };
   }, []);
 
@@ -39,22 +43,24 @@ export default function Header() {
     return () => { removeEventListener('keydown', key); removeEventListener('click', away); wide.removeEventListener('change', close); };
   }, []);
 
-  const acctLink = (cls) => <a className={cls} href={acct ? acct.href : '/accedi'} data-acct hidden={!acct} onClick={() => setOpen(false)}>{acct ? acct.text : 'Accedi'}</a>;
+  const acctLink = (cls) => <a className={cls} href={href(acct ? acct.href : '/accedi') + (acct && acct.next ? '?next=' + encodeURIComponent(href('/#price')) : '')} data-acct hidden={!acct} onClick={() => setOpen(false)}>{t(acct ? acct.text : 'Accedi')}</a>;
 
   return (
     <header className={`bar${solid ? ' solid' : ''}${open ? ' open' : ''}`} id="bar" ref={bar}>
-      <a className="brand" href="#hero" aria-label="Aerial, torna su"><Mark id="mk-bar" /><Wordmark /></a>
-      <nav className="nav" id="nav" aria-label="Sezioni">
+      <a className="brand" href="#hero" aria-label={t('Aerial, torna su')}><Mark id="mk-bar" /><Wordmark /></a>
+      <button type="button" className="menu-btn" id="menuBtn" ref={menuBtn} aria-label="Menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(o => !o)}><i /></button>
+      <nav className="nav" id="nav" aria-label={t('Sezioni')}>
         {LINKS.map(([id, text]) => (
-          <a key={id} href={`#${id}`} data-nav={id} className={current === id ? 'on' : undefined} aria-current={current === id ? 'true' : undefined} onClick={() => setOpen(false)}>{text}</a>
+          <a key={id} href={`#${id}`} data-nav={id} className={current === id ? 'on' : undefined} aria-current={current === id ? 'true' : undefined} onClick={() => setOpen(false)}>{t(text)}</a>
         ))}
         {acctLink('acct-m')}
+        <div className="nav-tools"><LangSwitch>{lang === 'en' ? 'Italiano' : 'English'}</LangSwitch><ThemeToggle /></div>
       </nav>
       <div className="bar-end">
+        <div className="bar-tools"><LangSwitch /><ThemeToggle /></div>
         {acctLink('acct')}
-        <a className="btn btn-blue" href="#price">Calcola il boost</a>
+        <a className="btn btn-blue" href="#price">{t('Calcola il boost')}</a>
       </div>
-      <button type="button" className="menu-btn" id="menuBtn" ref={menuBtn} aria-label="Menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(o => !o)}><i /></button>
       <i className="bar-progress" id="barp" ref={progress} />
     </header>
   );

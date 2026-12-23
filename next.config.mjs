@@ -9,8 +9,9 @@ const security = [
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   { key: 'Cross-Origin-Resource-Policy', value: 'same-site' },
   { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), interest-cohort=(), payment=(self)' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), payment=(self)' },
 ];
+const PAGES = 'accedi|account|admin|annullato|grazie|privacy|termini';
 const forever = 'public, max-age=31536000, immutable';
 
 // Content Security Policy: the page may only load code, images, fonts and data from itself. 'unsafe-inline' is
@@ -42,6 +43,14 @@ export default {
   reactStrictMode: true,
   // the car photo never changes without a new file name: let the image optimizer's copies live a month
   images: { formats: ['image/avif', 'image/webp'], minimumCacheTTL: 2678400 },
+  // Every page exists once per language under app/[lang]. Italian keeps the addresses it always had (/, /accedi…),
+  // English is /en, /en/accedi…; /it/… is only the internal name, so it sends visitors to the real address.
+  async rewrites() {
+    return { beforeFiles: [{ source: '/', destination: '/it' }, { source: `/:page(${PAGES})`, destination: '/it/:page' }] };
+  },
+  async redirects() {
+    return [{ source: '/it', destination: '/', permanent: true }, { source: `/it/:page(${PAGES})`, destination: '/:page', permanent: true }];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: security },
@@ -49,7 +58,7 @@ export default {
       { source: '/favicon.svg', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
       { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       // account pages: never indexed, never framed, never cached
-      { source: '/(admin|account|accedi)', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Cache-Control', value: 'no-store' }] },
+      { source: '/:lang(en)?/:page(admin|account|accedi)', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Cache-Control', value: 'no-store' }] },
     ];
   },
 };

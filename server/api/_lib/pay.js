@@ -1,9 +1,21 @@
-// Stripe and PayPal over their REST APIs (no SDKs, no build step). Both only AUTHORIZE the
-// payment: the amount is held on the buyer's card or PayPal and captured from the Stripe or
-// PayPal dashboard once a booster or coach accepts the order ("pay only when a booster accepts").
+// Stripe and PayPal over their REST APIs (no SDKs, no build step). The customer pays the whole price at
+// checkout; what is not delivered goes back with a refund, in full or in part, from the admin panel.
 
 const env = k => process.env[k] || '';
 const { timedFetch } = require('./net.js');
+
+// A call that moves money. A clear "no" (most 4xx answers) carries `refused`: nothing happened. Anything else, no
+// answer, a timeout, a server error, or "the same request is still running", leaves us not knowing whether the
+// money moved: the error carries `unsure`, and the caller must not treat it as a refusal.
+async function moneyCall(name, url, init) {
+  const unsure = message => Object.assign(new Error(`${name}: ${message}`), { unsure: true });
+  let r;
+  try { r = await timedFetch(url, init); } catch (e) { throw unsure('nessuna risposta'); }
+  const d = await r.json().catch(() => null);
+  if (r.status >= 500 || r.status === 408 || r.status === 409 || !d) throw unsure(`risposta ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`${name}: ${(d.error && d.error.message) || d.message || r.status}`), { refused: true, issues: (d.details || []).map(x => x.issue) });
+  return d;
+}
 
 // The address the site links back to (payment return pages, the links in confirmation and reset emails).
 // In production it never comes from a request header: a forged Host or X-Forwarded-Host must not be able
@@ -22,16 +34,17 @@ async function stripeCheckout(order, site, orderId) {
   if (!key) throw new Error('Stripe non è configurato.');
   const form = new URLSearchParams({
     mode: 'payment',
-    locale: 'it',
+    locale: order.lang,
     customer_email: order.email,
-    success_url: `${site}/grazie?pagamento=stripe&ordine={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${site}/annullato`,
+    success_url: `${site}${order.lang === 'en' ? '/en' : ''}/grazie?pagamento=stripe&ordine={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${site}${order.lang === 'en' ? '/en' : ''}/annullato`,
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(order.cents),
-    'line_items[0][price_data][product_data][name]': order.name,
-    'payment_intent_data[capture_method]': 'manual',   // hold now, charge when the order is accepted
-    'payment_intent_data[description]': order.name,
+    'line_items[0][price_data][product_data][name]': order.shownName,
+    // Cards only (Apple Pay and Google Pay come with them): methods that confirm days later would need other webhooks.
+    'payment_method_types[0]': 'card',
+    'payment_intent_data[description]': order.shownName,   // may be printed on Stripe's receipt
     'payment_intent_data[metadata][epic]': order.epic,
     'metadata[epic]': order.epic,
     'metadata[order]': order.name,
@@ -51,47 +64,46 @@ async function stripeCheckout(order, site, orderId) {
   return { url: d.url, id: d.id };
 }
 
-const stripeKey = () => {
-  const k = env('STRIPE_SECRET_KEY');
-  if (!k) throw new Error('Stripe non è configurato.');
-  return k;
-};
 const PI = /^pi_[A-Za-z0-9_]+$/;
+const stripeHeaders = () => {
+  const key = env('STRIPE_SECRET_KEY');
+  if (!key) throw new Error('Stripe non è configurato.');
+  return { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' };
+};
 
-// Charge a held payment: at checkout the amount was only authorized (capture_method=manual).
-async function stripeCapture(paymentIntent, orderId) {
+// Gives money back on a payment. `key` names this refund: asking twice with the same key refunds once. Stripe
+// forgets keys after a day or so, so a repeated request (`again`) first looks for the refund among those made.
+async function stripeRefund(paymentIntent, cents, { orderId, key, again }) {
   if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
-  const r = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/capture`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${stripeKey()}`, 'Content-Type': 'application/x-www-form-urlencoded',
-      'Idempotency-Key': `aerial-capture-${orderId}`,   // a retry after a lost answer cannot charge twice
-    },
-    body: '',
+  const headers = stripeHeaders();
+  if (again) {
+    const made = await moneyCall('Stripe', `https://api.stripe.com/v1/refunds?payment_intent=${paymentIntent}&limit=100`, { headers })
+      .catch(e => { throw Object.assign(e, { unsure: true }); });
+    const found = (made.data || []).find(x => x.metadata && x.metadata.key === key && ['succeeded', 'pending'].includes(x.status));
+    if (found) return found;
+  }
+  const d = await moneyCall('Stripe', 'https://api.stripe.com/v1/refunds', {
+    method: 'POST', headers: { ...headers, 'Idempotency-Key': key },
+    body: new URLSearchParams({ payment_intent: paymentIntent, amount: String(cents), 'metadata[order_id]': orderId, 'metadata[key]': key }),
   });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || d.status !== 'succeeded') throw new Error(`Stripe: ${(d.error && d.error.message) || 'incasso non riuscito'}`);
+  if (!['succeeded', 'pending'].includes(d.status)) throw Object.assign(new Error(`Stripe: ${d.failure_reason || d.status}`), { refused: true });   // pending: on its way to the bank
   return d;
 }
 
-// Release a hold: the customer is never charged.
-async function stripeCancel(paymentIntent) {
-  if (!PI.test(String(paymentIntent))) throw new Error('Manca il pagamento Stripe di questo ordine.');
-  const key = stripeKey();
-  const r = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}/cancel`, {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
-  });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok) return d;
-  if (d.error && d.error.code === 'payment_intent_unexpected_state') {   // a hold that lapsed (about 7 days) is already released
-    const g = await timedFetch(`https://api.stripe.com/v1/payment_intents/${paymentIntent}`, { headers: { Authorization: `Bearer ${key}` } });
-    const pi = await g.json().catch(() => ({}));
-    if (g.ok && pi.status === 'canceled') return pi;
-  }
-  throw new Error(`Stripe: ${(d.error && d.error.message) || 'blocco non rilasciato'}`);
+// Closes a payment page nobody has paid on, so an order that was canceled cannot be paid afterwards.
+// Returns false when it cannot be closed any more: the customer has just paid, or the page had already expired.
+async function stripeExpire(sessionId) {
+  const r = await timedFetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, { method: 'POST', headers: stripeHeaders(), body: '' });
+  if (r.ok || r.status === 404) return true;   // 404: a page from another Stripe mode or account, which nobody can pay us on
+  if (r.status >= 500) throw new Error(`Stripe: ${r.status}`);
+  const g = await timedFetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { headers: stripeHeaders() });
+  const d = await g.json().catch(() => ({}));
+  if (!g.ok) throw new Error(`Stripe: ${g.status}`);
+  return d.status === 'expired';
 }
 
 // ---------- PayPal ----------
+const paypalReady = () => !!(env('PAYPAL_CLIENT_ID') && env('PAYPAL_CLIENT_SECRET'));
 const paypalBase = () => (env('PAYPAL_ENV') === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
 
 async function paypalToken() {
@@ -113,15 +125,15 @@ async function paypalCheckout(order, site, orderId) {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      intent: 'AUTHORIZE',   // hold now, capture when the order is accepted
+      intent: 'CAPTURE',
       purchase_units: [{
-        amount: { currency_code: 'EUR', value: (order.cents / 100).toFixed(2) },
-        description: order.name.slice(0, 127),
+        amount: { currency_code: 'EUR', value: euros(order.cents) },
+        description: order.shownName.slice(0, 127),
         custom_id: (orderId || `${order.epic} | ${order.email}`).slice(0, 127),
       }],
       payment_source: { paypal: { experience_context: {
-        brand_name: 'Aerial', locale: 'it-IT', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW',
-        return_url: `${site}/api/paypal-return`, cancel_url: `${site}/annullato`,
+        brand_name: 'Aerial', locale: order.lang === 'en' ? 'en-GB' : 'it-IT', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW',
+        return_url: `${site}/api/paypal-return${order.lang === 'en' ? '?lang=en' : ''}`, cancel_url: `${site}${order.lang === 'en' ? '/en' : ''}/annullato`,
       } } },
     }),
   });
@@ -131,45 +143,45 @@ async function paypalCheckout(order, site, orderId) {
   return { url: link.href, id: d.id };
 }
 
-// After the buyer approves on PayPal: authorize the order (the hold), server side.
-async function paypalAuthorize(orderId) {
-  const token = await paypalToken();
-  const r = await timedFetch(`${paypalBase()}/v2/checkout/orders/${encodeURIComponent(orderId)}/authorize`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-  });
-  const d = await r.json();
-  if (!r.ok || d.status !== 'COMPLETED') throw new Error(`PayPal authorize: ${d.message || d.status || r.status}`);
-  return d;
-}
-
 const PP_ID = /^[A-Za-z0-9]{8,40}$/;
+const euros = cents => (cents / 100).toFixed(2);
+// What we need to know about a PayPal capture: { id, status, cents, currency }
+const captureOf = c => ({ id: c.id, status: c.status, cents: Math.round(Number((c.amount || {}).value) * 100), currency: (c.amount || {}).currency_code });
 
-// Charge a PayPal authorization once the order has a booster.
-async function paypalCapture(authorizationId, orderId) {
-  if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
-  const token = await paypalToken();
-  const r = await timedFetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/capture`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'PayPal-Request-Id': `aerial-capture-${orderId}` },
-    body: JSON.stringify({ final_capture: true }),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || d.status !== 'COMPLETED') throw new Error(`PayPal: ${d.message || d.status || r.status}`);
-  return d;
+// After the buyer approves on PayPal: take the payment, server side. Asking again for the same order returns the
+// same capture. The status says whether the money is really here: COMPLETED yes, PENDING not yet.
+async function paypalCapture(orderId) {
+  const headers = { Authorization: `Bearer ${await paypalToken()}`, 'Content-Type': 'application/json' };
+  const url = `${paypalBase()}/v2/checkout/orders/${encodeURIComponent(orderId)}`;
+  let d;
+  try {
+    d = await moneyCall('PayPal', `${url}/capture`, { method: 'POST', headers: { ...headers, Prefer: 'return=representation', 'PayPal-Request-Id': `aerial-capture-${orderId}` } });
+  } catch (e) {
+    if (!(e.issues || []).includes('ORDER_ALREADY_CAPTURED')) throw e;
+    d = await moneyCall('PayPal', url, { headers });
+  }
+  const unit = (d.purchase_units || [])[0] || {};
+  const c = (((unit.payments || {}).captures) || [])[0];
+  if (!c) throw new Error(`PayPal: ${d.status || 'pagamento non trovato'}`);
+  return { ...captureOf(c), description: unit.description, custom_id: unit.custom_id };
 }
 
-// Release a PayPal authorization: the buyer is never charged.
-async function paypalVoid(authorizationId) {
-  if (!PP_ID.test(String(authorizationId))) throw new Error('Manca l’autorizzazione PayPal di questo ordine.');
+// How a capture that was pending is doing now.
+async function paypalCaptureStatus(captureId) {
+  const headers = { Authorization: `Bearer ${await paypalToken()}` };
+  return captureOf(await moneyCall('PayPal', `${paypalBase()}/v2/payments/captures/${encodeURIComponent(captureId)}`, { headers }));
+}
+
+async function paypalRefund(captureId, cents, { key }) {
+  if (!PP_ID.test(String(captureId))) throw new Error('Manca il pagamento PayPal di questo ordine.');
   const token = await paypalToken();
-  const r = await timedFetch(`${paypalBase()}/v2/payments/authorizations/${authorizationId}/void`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  const d = await moneyCall('PayPal', `${paypalBase()}/v2/payments/captures/${captureId}/refund`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation', 'PayPal-Request-Id': key },
+    body: JSON.stringify({ amount: { value: euros(cents), currency_code: 'EUR' } }),
   });
-  if (r.ok) return true;
-  const d = await r.json().catch(() => ({}));
-  if ((d.details || []).some(x => x.issue === 'AUTHORIZATION_VOIDED')) return true;   // already released
-  throw new Error(`PayPal: ${d.message || r.status}`);
+  if (!['COMPLETED', 'PENDING'].includes(d.status)) throw Object.assign(new Error(`PayPal: ${d.status}`), { refused: true });
+  return d;
 }
 
 // ---------- order notifications (Discord or any webhook that takes { content }) ----------
@@ -208,6 +220,6 @@ function redirect(res, location) {
 }
 
 module.exports = {
-  siteUrl, stripeCheckout, stripeCapture, stripeCancel, paypalCheckout, paypalAuthorize, paypalCapture, paypalVoid,
-  notify, readRaw, readJson, send, redirect,
+  siteUrl, stripeCheckout, stripeRefund, stripeExpire, paypalReady, paypalCheckout, paypalCapture, paypalCaptureStatus, paypalRefund,
+  euros, notify, readRaw, readJson, send, redirect,
 };

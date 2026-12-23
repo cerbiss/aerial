@@ -1,8 +1,13 @@
 // Validates a checkout request from the browser and prices it on the server.
 // Everything here is untrusted input: only known keys, bounded strings, prices from pricing.js.
 const P = require('../../../lib/pricing.js');
+const EN = require('../../../lib/messages/en.json');
 
 const has = (obj, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k);
+
+// The same title in English, for the payment page. The order itself is always saved with the Italian one.
+const en = text => EN[text] || text;
+const enRank = label => label.replace(/^(.*?)( I{1,3})?$/, (all, tier, level = '') => en(tier) + level);
 
 class OrderError extends Error {}
 const fail = msg => { throw new OrderError(msg); };
@@ -22,7 +27,8 @@ function buildOrder(body) {
   if (method !== 'stripe' && method !== 'paypal') fail('Metodo di pagamento non valido.');
 
   const o = body.order || {};
-  let cents, name, details;
+  const lang = body.lang === 'en' ? 'en' : 'it';
+  let cents, name, details, english;
   if (o.kind === 'boost') {
     const { from, to, playlist } = o;
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > P.RANKS.length - 1 || from >= to) fail('Ranghi non validi.');
@@ -33,17 +39,20 @@ function buildOrder(body) {
     details = { from: P.RANKS[from].label, to: P.RANKS[to].label, playlist, extras: extras.map(k => P.EXTRAS[k].label) };
     name = `Boost ${P.RANKS[from].label} → ${P.RANKS[to].label}, ${playlist}`
       + (extras.length ? ` (${extras.map(k => P.EXTRAS[k].label).join(', ')})` : '');
+    english = `Boost ${enRank(P.RANKS[from].label)} → ${enRank(P.RANKS[to].label)}, ${playlist}`
+      + (extras.length ? ` (${extras.map(k => en(P.EXTRAS[k].label)).join(', ')})` : '');
   } else if (o.kind === 'coaching') {
     if (!has(P.COACHING, o.plan)) fail('Piano non valido.');
     cents = P.toCents(P.COACHING[o.plan].eur);
     name = P.COACHING[o.plan].label;
     details = { plan: o.plan };
+    english = en(name);
   } else {
     fail('Ordine non valido.');
   }
   if (!(cents >= 50)) fail('Importo non valido.');   // Stripe's minimum charge in EUR
 
-  return { email, epic, method, cents, name, kind: o.kind, details };
+  return { email, epic, method, cents, name, shownName: lang === 'en' ? english : name, lang, kind: o.kind, details };
 }
 
 module.exports = { buildOrder, OrderError };
