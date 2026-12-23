@@ -22,16 +22,16 @@ async function stripeCheckout(order, site, orderId) {
   if (!key) throw new Error('Stripe non è configurato.');
   const form = new URLSearchParams({
     mode: 'payment',
-    locale: 'it',
+    locale: order.lang,
     customer_email: order.email,
-    success_url: `${site}/grazie?pagamento=stripe&ordine={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${site}/annullato`,
+    success_url: `${site}${order.lang === 'en' ? '/en' : ''}/grazie?pagamento=stripe&ordine={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${site}${order.lang === 'en' ? '/en' : ''}/annullato`,
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(order.cents),
-    'line_items[0][price_data][product_data][name]': order.name,
+    'line_items[0][price_data][product_data][name]': order.shownName,
     'payment_intent_data[capture_method]': 'manual',   // hold now, charge when the order is accepted
-    'payment_intent_data[description]': order.name,
+    'payment_intent_data[description]': order.shownName,   // may be printed on Stripe's receipt
     'payment_intent_data[metadata][epic]': order.epic,
     'metadata[epic]': order.epic,
     'metadata[order]': order.name,
@@ -116,12 +116,12 @@ async function paypalCheckout(order, site, orderId) {
       intent: 'AUTHORIZE',   // hold now, capture when the order is accepted
       purchase_units: [{
         amount: { currency_code: 'EUR', value: (order.cents / 100).toFixed(2) },
-        description: order.name.slice(0, 127),
+        description: order.shownName.slice(0, 127),
         custom_id: (orderId || `${order.epic} | ${order.email}`).slice(0, 127),
       }],
       payment_source: { paypal: { experience_context: {
-        brand_name: 'Aerial', locale: 'it-IT', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW',
-        return_url: `${site}/api/paypal-return`, cancel_url: `${site}/annullato`,
+        brand_name: 'Aerial', locale: order.lang === 'en' ? 'en-GB' : 'it-IT', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW',
+        return_url: `${site}/api/paypal-return${order.lang === 'en' ? '?lang=en' : ''}`, cancel_url: `${site}${order.lang === 'en' ? '/en' : ''}/annullato`,
       } } },
     }),
   });

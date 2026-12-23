@@ -6,8 +6,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// the third value marks a table older installs may not have yet (the audit log arrived with the security update)
-const TABLES = [['profiles', 'created_at'], ['orders', 'number'], ['order_events', 'id'], ['audit_log', 'id', 'optional']];
+// the third value marks a table older installs may not have yet (the audit log and the chat came with later updates)
+const TABLES = [['profiles', 'created_at'], ['orders', 'number'], ['order_events', 'id'], ['audit_log', 'id', 'optional'],
+  ['order_messages', 'id', 'optional'], ['order_reads', 'order_id.asc,user_id', 'optional']];
 
 async function exportAll({ url, key, fetchFn = fetch, pageSize = 1000 }) {
   const out = { exported_at: new Date().toISOString(), tables: {} };

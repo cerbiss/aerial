@@ -6,8 +6,9 @@ const orders = require('./_lib/orders.js');
 
 module.exports = async (req, res) => {
   const site = siteUrl(req);
-  const id = new URL(req.url, site).searchParams.get('token') || '';
-  if (!/^[A-Z0-9]{8,40}$/.test(id)) return redirect(res, `${site}/annullato?errore=1`);
+  const query = new URL(req.url, site).searchParams;
+  const id = query.get('token') || '', pages = site + (query.get('lang') === 'en' ? '/en' : '');
+  if (!/^[A-Z0-9]{8,40}$/.test(id)) return redirect(res, `${pages}/annullato?errore=1`);
   try {
     const d = await paypalAuthorize(id);
     const unit = (d.purchase_units || [])[0] || {};
@@ -19,9 +20,9 @@ module.exports = async (req, res) => {
       catch (e) { console.error('[CRITICAL] PayPal hold made but the order was not updated:', id, e); }
     }
     await notify(`Nuovo ordine${row ? ` #${row.number}` : ''} (PayPal, da assegnare): ${unit.description || '?'} · ${(auth.amount || {}).value || '?'} € · ${unit.custom_id || ''} · ordine ${id}${row ? ` → ${site}/admin` : ''}`);
-    return redirect(res, `${site}/grazie?pagamento=paypal`);
+    return redirect(res, `${pages}/grazie?pagamento=paypal`);
   } catch (e) {
     console.error('[paypal-return]', e);
-    return redirect(res, `${site}/annullato?errore=1`);
+    return redirect(res, `${pages}/annullato?errore=1`);
   }
 };

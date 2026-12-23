@@ -17,8 +17,8 @@ class FakeSupabase {
     this.access = new Map();     // access token → user id
     this.refresh = new Map();    // refresh token → user id
     this.pair = new Map();       // access token → the refresh token issued with it (one session)
-    this.tables = { profiles: [], orders: [], order_events: [], audit_log: [] };
-    this.seq = { orders: 0, order_events: 0, audit_log: 0, token: 0 };
+    this.tables = { profiles: [], orders: [], order_events: [], audit_log: [], order_messages: [], order_reads: [] };
+    this.seq = { orders: 0, order_events: 0, audit_log: 0, order_messages: 0, token: 0 };
     this.limits = new Map();     // rate_limit_hit counters: key → { count, reset }
     this.refuseForwarded = false; // true: Supabase refuses calls that carry sb-forwarded-for (switch off / wrong key)
     this.rpcMissing = false;     // true: the shared limiter is "not installed" (the site falls back to memory)
@@ -56,6 +56,11 @@ class FakeSupabase {
     return row;
   }
   events(orderId) { return this.tables.order_events.filter(e => e.order_id === orderId).map(e => e.type); }
+  addMessage(orderId, senderId, body, at = new Date().toISOString()) {
+    const row = { id: ++this.seq.order_messages, order_id: orderId, sender_id: senderId, body, created_at: at };
+    this.tables.order_messages.push(row);
+    return row;
+  }
   token(userId) {   // a ready-made session for a user (what a cookie would carry)
     const at = `at_${++this.seq.token}`, rt = `rt_${++this.seq.token}`;
     this.access.set(at, userId); this.refresh.set(rt, userId); this.pair.set(at, rt);
@@ -144,6 +149,7 @@ class FakeSupabase {
       const cell = row[col] === null || row[col] === undefined ? 'null' : String(row[col]);
       if (op === 'eq') { if (cell !== val) return false; }
       else if (op === 'in') { if (!val.slice(1, -1).split(',').includes(cell)) return false; }
+      else if (op === 'gt') { if (row[col] === null || row[col] === undefined || !(Number(cell) > Number(val))) return false; }
       else throw new Error(`fake supabase: unsupported filter ${col}=${spec}`);
     }
     return true;
@@ -187,6 +193,9 @@ class FakeSupabase {
       const input = JSON.parse(init.body), made = [];
       for (const raw of Array.isArray(input) ? input : [input]) {
         if (table === 'profiles' && rows.some(p => p.id === raw.id)) { if (prefer.includes('ignore-duplicates')) continue; return res(409, { message: 'duplicate key' }); }
+        const keys = prefer.includes('merge-duplicates') ? u.searchParams.get('on_conflict').split(',') : null;
+        const old = keys && rows.find(r => keys.every(k => r[k] === raw[k]));
+        if (old) { made.push(Object.assign(old, raw)); continue; }
         const now = new Date().toISOString();
         let row;
         if (table === 'profiles') row = { epic_name: null, display_name: '', role: 'customer', banned: false, created_at: now, ...raw };
@@ -196,6 +205,13 @@ class FakeSupabase {
           row = { id: crypto.randomUUID(), number: ++this.seq.orders, details: {}, currency: 'eur', status: 'pending', booster_id: null, stripe_session_id: null,
             stripe_payment_intent: null, paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null,
             canceled_at: null, created_at: now, updated_at: now, ...raw };
+        } else if (table === 'order_messages') {
+          if (!this.order(raw.order_id)) return res(409, { message: 'violates foreign key constraint' });
+          if (!raw.body || [...raw.body].length > 1000) return res(400, { message: 'violates check constraint' });
+          row = { id: ++this.seq.order_messages, sender_id: null, created_at: now, ...raw };
+        } else if (table === 'order_reads') {
+          if (rows.some(r => r.order_id === raw.order_id && r.user_id === raw.user_id)) return res(409, { message: 'duplicate key' });
+          row = { last_id: 0, ...raw };
         } else row = { id: ++this.seq[table], data: {}, created_at: now, actor_id: null, ...raw };
         rows.push(row); made.push(row);
       }

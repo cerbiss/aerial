@@ -1,9 +1,11 @@
 // /api/account — the signed-in user's own page.
 //   GET   → { user, orders, assigned? }   their orders; boosters also get the orders assigned to them
+//           each order carries `chat` (it can be opened) and `unread` (messages not seen yet)
 //   PATCH { display_name?, epic_name? }   update their profile
 const { send, readJson } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const O = require('./_lib/orders.js');
+const C = require('./_lib/chat.js');
 const db = require('./_lib/db.js');
 const { sameOrigin } = require('./_lib/http.js');
 
@@ -16,9 +18,10 @@ module.exports = async (req, res) => {
   if (!who) return;
   try {
     if (req.method === 'GET') {
-      const out = { user: A.publicUser(who.profile), orders: await O.listMine(who.profile.id) };
-      if (who.profile.role === 'booster' || who.profile.role === 'admin') out.assigned = await O.listAssigned(who.profile.id);
-      return send(res, 200, out);
+      const me = who.profile, works = me.role === 'booster' || me.role === 'admin';
+      const [mine, given] = await Promise.all([O.listMine(me.id), works ? O.listAssigned(me.id) : []]);
+      const [orders, assigned] = await C.decorate(me, mine, given);
+      return send(res, 200, { user: A.publicUser(me), orders, ...(works ? { assigned } : {}) });
     }
     if (!sameOrigin(req)) return send(res, 403, { error: 'Richiesta non valida.' });
     let b;

@@ -1,12 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { onScroll } from '../../lib/scroll.js';
+import { useLang } from '../LangProvider.js';
 import { useLanding } from './LandingProvider.js';
 
 // The floating quote bar at the bottom: shown once the hero is gone, hidden while the calculator or the
 // closing card (which show the same quote) are on screen.
 export default function Dock() {
   const { quote } = useLanding();
+  const { t } = useLang();
   const [show, setShow] = useState(false);
   useEffect(() => onScroll(() => {
     const vh = innerHeight, hero = document.getElementById('hero'), price = document.getElementById('price'), cta = document.getElementById('cta');
@@ -17,7 +19,7 @@ export default function Dock() {
   return (
     <div className={`dock${show ? ' show' : ''}`} id="dock" inert={!show}>
       <div className="dock-q"><span id="dockRoute">{quote.route}</span><b id="dockPrice">{quote.price}</b></div>
-      <a className="btn btn-blue" href="#price">Vedi il preventivo</a>
+      <a className="btn btn-blue" href="#price"><span className="wide-only">{t('Vedi il preventivo')}</span><span className="slim-only">{t('Preventivo')}</span></a>
     </div>
   );
 }

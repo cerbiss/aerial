@@ -176,7 +176,7 @@ async function listAdmin({ statuses, q }) {
   const orders = await db.select('orders', query);
   const people = await peopleById(orders.flatMap(o => [o.user_id, o.booster_id]));
   let out = orders.map(o => ({
-    id: o.id, number: o.number, title: o.title, details: o.details, amount_cents: o.amount_cents, method: o.method,
+    id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, amount_cents: o.amount_cents, method: o.method,
     epic: o.epic, status: o.status, created_at: o.created_at, authorized_at: o.authorized_at, captured_at: o.captured_at,
     booster_id: o.booster_id, customer: brief(people[o.user_id]), booster: brief(people[o.booster_id]),
   }));
@@ -221,7 +221,7 @@ async function listMine(userId) {
   const orders = await db.select('orders', { user_id: eq(userId), select: '*', order: 'created_at.desc', limit: '100' });
   const people = await peopleById(orders.map(o => o.booster_id));
   return orders.filter(o => o.status !== 'pending' || Date.now() - Date.parse(o.created_at) < 36e5).map(o => ({
-    id: o.id, number: o.number, title: o.title, amount_cents: o.amount_cents, status: o.status, created_at: o.created_at,
+    id: o.id, number: o.number, kind: o.kind, title: o.title, amount_cents: o.amount_cents, status: o.status, created_at: o.created_at,
     booster: people[o.booster_id] ? { display_name: people[o.booster_id].display_name } : null,
   }));
 }
@@ -231,7 +231,7 @@ async function listAssigned(boosterId) {
   const orders = await db.select('orders', {
     booster_id: eq(boosterId), status: inList(['assigned', 'capturing', 'active', 'completed']), select: '*', order: 'created_at.desc', limit: '100',
   });
-  return orders.map(o => ({ id: o.id, number: o.number, title: o.title, details: o.details, epic: o.epic, status: o.status, created_at: o.created_at }));
+  return orders.map(o => ({ id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, epic: o.epic, status: o.status, created_at: o.created_at }));
 }
 
 module.exports = {

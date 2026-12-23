@@ -1,0 +1,273 @@
+/* Shared styles for the account pages (accedi, account, admin, grazie, annullato) and the legal pages. Same tokens as the home page. */
+/* Colours, shadows and radii are the tokens in theme.css: never a literal colour here, or it breaks in the dark. */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--studio);color:var(--ink);font-family:var(--font);line-height:1.5;font-size:16px}
+[hidden]{display:none!important}
+a{color:var(--link);text-underline-offset:3px}
+button,a,input,label,select{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+h1,h2,h3{margin:0;letter-spacing:-.025em;line-height:1.15;font-variation-settings:"wdth" 112;text-wrap:balance}
+h1{font-size:clamp(1.6rem,4vw,2.1rem)}
+section>h1{margin-bottom:8px}
+h2{font-size:1.2rem}
+h3{font-size:1rem}
+p{margin:0 0 12px;text-wrap:pretty}
+.muted{color:var(--graphite)}
+.small{font-size:.875rem}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* every button gives a little feedback when pressed; taps do not wait for a double-tap */
+button,.btn{transition:transform .12s ease;touch-action:manipulation}
+:where(button,.btn):not(:disabled,[aria-disabled=true]):active{transform:scale(.97)}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:16px;padding:14px clamp(16px,4vw,32px);background:var(--top);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line-2);position:sticky;top:0;z-index:5}
+.brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:800;font-size:1.25rem;letter-spacing:-.04em;font-variation-settings:"wdth" 118}
+.brand svg{width:26px;height:26px;color:var(--ink)}
+.brand b{font-weight:800}
+.top nav{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.top nav a:not(.tool),.top nav button:not(.tool){font:inherit;font-size:.9rem;font-weight:600;color:var(--ink);background:none;border:0;padding:8px 12px;border-radius:999px;cursor:pointer;text-decoration:none}
+@media (hover:hover){.top nav a:hover,.top nav button:hover{background:var(--tint)}}
+.top nav a[aria-current=page]{background:var(--ink);color:var(--on-ink)}
+
+/* layout */
+.wrap{width:min(1080px,100%);margin:0 auto;padding:28px clamp(16px,4vw,32px) 64px}
+.wrap.narrow{width:min(480px,100%)}
+.wrap.mid{width:min(760px,100%)}
+.card{background:var(--paper);border-radius:var(--r-panel);padding:clamp(20px,4vw,32px);box-shadow:var(--shadow),0 0 0 1px var(--line-2)}
+.card+.card{margin-top:16px}
+.card>h2+.orders,.card>h2+form{margin-top:14px}
+.card-foot{margin:16px 0 0}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.head .tabs{margin:0;min-width:260px}
+.who{margin:6px 0 0}
+.stack>*+*{margin-top:14px}
+.form-foot{margin:14px 0 0;text-align:center}
+.back-link{margin:16px 0 0;text-align:center}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;border:1.5px solid var(--edge);background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,color .15s,border-color .15s,transform .12s ease}
+.btn-blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-danger{border-color:var(--red);color:var(--red)}
+.btn-sm{height:36px;padding:0 14px;font-size:.875rem}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.btn-block{width:100%}
+@media (hover:hover){
+  .btn:hover{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+  .btn-blue:hover{background:var(--blue-press);border-color:var(--blue-press);color:#fff}
+  .btn-danger:hover{background:var(--red);border-color:var(--red);color:var(--on-red)}
+}
+.linklike{background:none;border:0;padding:0;font:inherit;color:var(--link);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+/* forms: 16px text so iOS does not zoom into a field when it gets focus */
+.f{display:block;margin-bottom:14px}
+.f>span:first-child{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+.f input,.f select,.sel,.search{width:100%;height:46px;padding:0 14px;border:1.5px solid var(--edge);border-radius:var(--r-ctl);background:var(--field);font:inherit;font-size:max(16px,1rem);color:var(--ink)}
+.search{-webkit-appearance:none;appearance:none}
+.f input:focus,.f select:focus,.sel:focus,.search:focus{outline:2px solid var(--link);outline-offset:1px;border-color:transparent}
+.f input::placeholder,.search::placeholder{color:var(--graphite);opacity:1}
+/* the eye that shows a password: the slash draws itself across it when the password is hidden again */
+.pass{position:relative;display:block}
+.pass input{padding-right:52px}
+.eye{position:absolute;right:3px;top:3px;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--graphite);cursor:pointer}
+.eye svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.eye .slash{stroke-dasharray:23;stroke-dashoffset:0;transition:stroke-dashoffset .22s var(--ease)}
+.eye.on{color:var(--ink)}
+.eye.on .slash{stroke-dashoffset:23}
+.f input:disabled{background:var(--studio);color:var(--graphite)}
+.f small{display:block;margin-top:5px;color:var(--graphite);font-size:.8rem}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:.875rem;color:var(--graphite);margin:4px 0 16px}
+.check span{text-wrap:pretty}
+.msg{padding:12px 14px;border-radius:var(--r-ctl);font-size:.9rem;margin-bottom:14px}
+.msg.err{background:var(--bad-bg);color:var(--red)}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg.info{background:var(--info-bg);color:var(--info)}
+.tabs{position:relative;display:grid;grid-template-columns:repeat(var(--n,2),1fr);padding:4px;background:var(--studio);border-radius:999px;margin-bottom:22px}
+.head .tabs{background:var(--line-2)}
+.tabs>i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/var(--n,2));border-radius:999px;background:var(--raised);box-shadow:0 1px 3px rgba(20,23,29,.14);transform:translateX(calc(100%*var(--at,0)));transition:transform .3s var(--ease)}
+.tabs button{position:relative;height:38px;border:0;border-radius:999px;background:none;font:inherit;font-weight:600;color:var(--graphite);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink)}
+@media (hover:hover){.tabs button:hover{color:var(--ink)}}
+
+/* the two sign-in forms come in from the side their tab is on */
+@keyframes from-right{from{opacity:0;transform:translateX(18px)}}
+@keyframes from-left{from{opacity:0;transform:translateX(-18px)}}
+.slide.signup>form:not([hidden]){animation:from-right .24s var(--ease)}
+.slide.login>form:not([hidden]){animation:from-left .24s var(--ease)}
+
+/* an error message nudges sideways once when it appears (transform only) */
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@media (prefers-reduced-motion:no-preference){.msg.err{animation:shake .3s ease-in-out}}
+
+/* chips and badges */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);font:inherit;font-size:.875rem;font-weight:600;color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.chip i{font-style:normal;font-size:.75rem;min-width:22px;padding:2px 6px;border-radius:999px;background:var(--line-2);color:var(--graphite);text-align:center;font-variant-numeric:tabular-nums}
+.chip[aria-pressed=true] i{background:color-mix(in srgb,var(--on-ink) 20%,transparent);color:inherit}
+.chip.hot i{background:var(--orange);color:#14171D}
+@media (hover:hover){.chip:hover{border-color:var(--ink)}}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:700;white-space:nowrap}
+.st-pending{background:var(--line-2);color:var(--graphite)}
+.st-authorized{background:var(--hot-bg);color:var(--hot)}
+.st-assigned,.st-capturing{background:var(--info-bg);color:var(--info)}
+.st-active{background:var(--live-bg);color:var(--live)}
+.st-completed{background:var(--ok-bg);color:var(--ok)}
+.st-canceled{background:var(--bad-bg);color:var(--red)}
+
+/* order rows; the first ones arrive one after the other, quickly enough not to be waited for */
+@keyframes row-in{from{opacity:0;transform:translateY(8px)}}
+.orders>.order:not(.skel-order){animation:row-in .28s var(--ease) both}
+.orders>.order:nth-child(2){animation-delay:.03s}.orders>.order:nth-child(3){animation-delay:.06s}.orders>.order:nth-child(4){animation-delay:.09s}.orders>.order:nth-child(n+5){animation-delay:.12s}
+/* how far an order has come */
+.prog{margin-top:14px}
+.prog ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.prog li{padding-top:14px;position:relative;font-size:.8rem;line-height:1.3;color:var(--graphite)}
+.prog li::before,.prog li::after{content:"";position:absolute;left:0;top:0;height:6px;width:100%;border-radius:3px;background:var(--line-2)}
+.prog li::after{background:var(--blue);transform:scaleX(0);transform-origin:left}
+.prog li.done::after{transform:none;animation:fill .4s var(--ease) both}
+.prog li:nth-child(2)::after{animation-delay:.12s}.prog li:nth-child(3)::after{animation-delay:.24s}.prog li:nth-child(4)::after{animation-delay:.36s;background:var(--orange)}
+.prog li[aria-current]{color:var(--ink);font-weight:600}
+.prog p{margin:10px 0 0}
+@keyframes fill{from{transform:scaleX(0)}}
+.orders{display:grid;gap:12px}
+.orders[aria-busy=true]{cursor:progress}
+.order{background:var(--paper);border-radius:18px;padding:18px 20px;box-shadow:0 0 0 1px var(--line-2)}
+.order .row1{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.order .ttl{font-weight:700;overflow-wrap:anywhere}
+.order .num{color:var(--graphite);font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+.order .price{font-weight:800;font-variation-settings:"wdth" 112;font-size:1.15rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.order .meta{display:flex;gap:6px 16px;flex-wrap:wrap;margin:8px 0 12px;color:var(--graphite);font-size:.875rem;font-variant-numeric:tabular-nums}
+.order .meta b{color:var(--ink);font-weight:600}
+.order .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.order .acts .sel{width:auto;min-width:200px;height:38px;padding:0 10px}
+.hist{margin:12px 0 0;padding:12px 14px;background:var(--studio);border-radius:12px;font-size:.85rem;list-style:none;font-variant-numeric:tabular-nums}
+.hist li{padding:3px 0;color:var(--graphite)}
+.hist li b{color:var(--ink);font-weight:600}
+.empty{padding:36px 16px;text-align:center;color:var(--graphite);background:var(--paper);border-radius:18px;box-shadow:0 0 0 1px var(--line-2);text-wrap:balance}
+
+/* the chat inside an order: it opens under the order it belongs to */
+.order .acts:has(+.chat){margin-bottom:0}
+.prog+.acts{margin-top:14px}
+.chat-btn svg,.chat-send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.chat-btn.has-new{border-color:var(--link)}
+.chat-n{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-right:-6px;padding:0 6px;border-radius:999px;background:var(--orange);color:#14171D;font-size:.75rem;font-variant-numeric:tabular-nums;animation:pop-in .3s var(--ease)}
+@keyframes pop-in{from{transform:scale(.4);opacity:0}}
+.chat{position:relative;margin-top:14px;padding:4px;border-radius:16px;background:var(--studio);transform-origin:40px 0;animation:chat-in .22s var(--ease)}
+@keyframes chat-in{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+.chat-log{display:flex;flex-direction:column;max-height:min(420px,56vh);min-height:96px;padding:12px;overflow-y:auto;overscroll-behavior:contain;border-radius:12px}
+.chat-note{margin:0;padding:12px;color:var(--graphite);font-size:.875rem;text-align:center;text-wrap:balance}
+.chat-log>.chat-note{margin:auto}
+.chat-day{align-self:center;margin:10px 0 2px;color:var(--graphite);font-size:.78rem}
+.msg-row{display:flex;flex-direction:column;align-items:flex-start;margin-top:3px;animation:row-in .2s var(--ease)}
+.msg-row.first{margin-top:12px}
+.msg-row.mine{align-items:flex-end}
+.chat-who{margin:0 0 4px 4px;font-size:.78rem;color:var(--graphite)}
+.chat-who b{color:var(--ink);font-weight:600}
+.bubble{max-width:min(82%,32rem);padding:9px 13px;border-radius:16px;background:var(--paper);box-shadow:0 0 0 1px var(--line-2);font-size:.95rem;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-row.first:not(.mine) .bubble{border-top-left-radius:5px}
+.mine .bubble{background:var(--blue);color:#fff;box-shadow:none}
+.msg-row.mine.first .bubble{border-top-right-radius:5px}
+.bubble time{float:right;margin:5px -3px -3px 12px;font-size:.72rem;color:var(--graphite);font-variant-numeric:tabular-nums}
+.mine .bubble time{color:#D6E2FF}
+.pending .bubble{opacity:.72}
+.failed .bubble{background:var(--bad-bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--red)}
+.failed .bubble time{color:var(--graphite)}
+.chat-fail{margin:5px 4px 0;font-size:.82rem;color:var(--red);text-align:right}
+.chat-new{position:absolute;left:50%;transform:translateX(-50%);margin-top:-44px;height:34px;padding:0 14px;border:0;border-radius:999px;background:var(--ink);color:var(--on-ink);font:600 .82rem/1 var(--font);cursor:pointer;box-shadow:var(--shadow-up)}
+.chat form{padding:0 8px 8px}
+.chat-starters{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;overscroll-behavior-x:contain}
+.chat-starters::-webkit-scrollbar{display:none}
+.chat-starters button{flex:none;height:36px;padding:0 13px;border:0;border-radius:999px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:500 .85rem/1 var(--font);cursor:pointer}
+@media (hover:hover){.chat-starters button:hover{box-shadow:inset 0 0 0 1px var(--edge)}}
+.chat-write{display:flex;align-items:flex-end;gap:8px;padding:5px;border-radius:24px;background:var(--field);box-shadow:inset 0 0 0 1.5px var(--edge)}
+.chat-write:focus-within{box-shadow:inset 0 0 0 2px var(--link)}
+.chat-write textarea{flex:1;min-width:0;min-height:38px;max-height:150px;padding:8px 6px 8px 13px;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;font-size:max(16px,1rem);line-height:1.4;field-sizing:content}
+.chat-write textarea::placeholder{color:var(--graphite);opacity:1}
+.chat-send{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:var(--blue);color:#fff;cursor:pointer;transition:background-color .2s,opacity .2s,transform .12s ease}
+.chat-send:disabled{background:var(--line);color:var(--graphite);cursor:default}
+.chat-tip{margin:6px 0 0 14px;font-size:.78rem;color:var(--graphite)}
+
+/* waiting for the server: grey placeholders that keep the page from jumping, and a retry when it fails */
+.skel{display:block;height:14px;border-radius:7px;background:var(--line-2) linear-gradient(100deg,transparent 30%,var(--tint) 50%,transparent 70%) 150% 0/250% 100% no-repeat}
+.skel-order{display:grid;gap:10px}
+.skel-order .skel:last-child{width:120px;height:34px;border-radius:999px}
+.skel-90{width:90%}.skel-70{width:70%}.skel-45{width:45%}.skel-30{width:30%}
+.skel-h1{width:55%;height:30px;margin-bottom:16px;border-radius:9px}
+.skel-tabs{height:46px;border-radius:999px;margin-bottom:22px}
+.skel-field{height:46px;border-radius:var(--r-ctl);margin-bottom:14px}
+@keyframes shimmer{to{background-position:-60% 0}}
+@media (prefers-reduced-motion:no-preference){.skel{animation:shimmer 1.4s ease-in-out infinite}}
+.stale{opacity:.55;transition:opacity .15s}
+.loaderr{display:grid;gap:12px;justify-items:center}
+.loaderr p{margin:0;color:var(--red)}
+.hist .linklike{margin-left:6px}
+
+/* users table */
+.tablewrap{overflow-x:auto;background:var(--paper);border-radius:18px;box-shadow:0 0 0 1px var(--line-2)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:middle;font-variant-numeric:tabular-nums}
+th{font-size:.82rem;color:var(--graphite);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td .sel{width:auto;height:36px;padding:0 8px}
+td.who b{display:block}
+td.who span{color:var(--graphite);font-size:.82rem;overflow-wrap:anywhere}
+tr.banned td.who b{text-decoration:line-through;color:var(--graphite)}
+.table-note{margin-top:12px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.toolbar .search{flex:1;min-width:200px;height:42px}
+.toolbar .sel{width:auto;height:42px}
+
+/* thank-you and payment-canceled pages */
+.wrap.notice{width:min(520px,100%);padding-top:clamp(24px,8vh,72px)}
+.notice h1{margin-bottom:10px}
+.notice p{color:var(--graphite)}
+/* the tick draws itself, then the circle gives one soft pulse */
+.notice .ok{position:relative;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--ok-bg);color:var(--green);margin-bottom:18px;animation:pulse-ok .6s var(--ease) .45s both}
+.notice .ok svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.notice .ok path{stroke-dasharray:1;animation:draw .42s var(--ease) .12s both}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes pulse-ok{0%{box-shadow:0 0 0 0 var(--ok-bg)}40%{transform:scale(1.07)}100%{box-shadow:0 0 0 16px transparent}}
+.confetti{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.confetti i{position:absolute;left:-4px;top:-3px;width:9px;height:6px;border-radius:1.5px}
+.notice ol{margin:14px 0 22px;padding-left:20px;color:var(--ink)}
+.notice li{margin-bottom:6px;text-wrap:pretty}
+.notice .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translate(-50%,16px) scale(.97);max-width:min(92vw,460px);padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--on-ink);font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .16s ease-in,transform .16s ease-in;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0);transition:opacity .2s ease-out,transform .26s var(--ease)}
+.toast.err{background:var(--red);color:var(--on-red)}
+
+@media (max-width:640px){
+  .top{gap:8px}
+  .top nav{gap:2px;flex-wrap:nowrap}
+  .top nav a:not(.tool),.top nav button:not(.tool){padding:8px 9px;white-space:nowrap}
+  .top .tool{min-width:36px}
+  .top .brand{font-size:1.15rem;gap:6px}
+  .top nav a:not([aria-current],.tool,.keep){display:none}
+  /* the filters stay on one line and scroll sideways, stopping on a whole filter */
+  .chips{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 calc(-1*clamp(16px,4vw,32px)) 14px;padding:2px clamp(16px,4vw,32px);scroll-padding:0 clamp(16px,4vw,32px);overscroll-behavior-x:contain}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;scroll-snap-align:start}
+  .order{padding:16px}
+  .order .acts .sel{width:100%}
+}
+@media (max-width:359px){.top .brand span{display:none}}
+/* thumbs are bigger than cursors */
+@media (pointer:coarse){.btn-sm{height:40px}.chip{height:42px}td .sel{height:40px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* footer and legal pages */
+.site-foot{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;padding:28px 16px 40px;font-size:.875rem}
+.site-foot a{padding:8px 4px;color:var(--graphite);text-decoration:underline;text-underline-offset:3px}
+.legal{width:min(760px,100%);margin:32px auto 0;padding:0 clamp(16px,4vw,24px)}
+.legal .card{padding:clamp(20px,4vw,36px)}
+.legal h1{margin-bottom:6px}
+.legal h2{margin:28px 0 8px;font-size:1.15rem}
+.legal p,.legal li{text-wrap:pretty}
+.legal ul{padding-left:1.2em;margin:0 0 12px}
+.legal .updated{color:var(--graphite);font-size:.875rem;margin-bottom:20px}
+.legal-missing{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn-line);color:var(--warn);font-size:.9rem}
+.legal-who{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--studio);line-height:1.6}
