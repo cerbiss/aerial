@@ -17,7 +17,8 @@ const STEPS = {
 };
 const OLD_STEPS = { pending: ['paid', 'authorized', 'canceled'], authorized: ['assigned', 'canceled'], assigned: ['capturing', 'canceled'], capturing: ['active', 'assigned'], active: ['completed'] };
 function guard(was, will) {
-  if (['user_id', 'amount_cents', 'currency', 'method', 'kind'].some(k => will[k] !== was[k])) return 'never change';
+  if (['user_id', 'amount_cents', 'currency', 'method', 'kind', 'discount_cents'].some(k => will[k] !== was[k])) return 'never change';
+  if (was.discount_cents > 0 && Object.keys(NO_LINK).some(k => will[k] !== was[k])) return 'the link an order came from never changes';
   if (was.paid_at && will.paid_at !== was.paid_at) return 'the moment of payment never changes';
   if (will.refunded_cents < was.refunded_cents || will.refunded_cents > will.amount_cents) return 'the refunded amount only grows';
   if (!will.paid_at && (['paid', 'delivered', 'refunded'].includes(will.status) || will.refunded_cents > 0)) return `${will.status} needs a payment`;
@@ -29,6 +30,16 @@ function guard(was, will) {
 const REFUND_COLUMNS = ['paid_at', 'delivered_at', 'refunded_cents', 'refund_pending_cents', 'refunded_at', 'paypal_capture_id'];
 const NO_REFUND = { refunded_cents: 0, refund_pending_cents: null, refunded_at: null, paid_at: null, delivered_at: null, paypal_capture_id: null };
 
+const NO_LINK = { discount_cents: 0, partner_id: null, partner_pct: null, finder_id: null, finder_pct: null };   // what a streamer link writes on an order
+// the unique columns and the checks of the streamer tables (supabase/schema.sql)
+const UNIQUE = { partners: [['slug'], ['user_id']], partner_payouts: [['partner_id', 'n'], ['undoes']] };
+const VALID = {
+  partners: r => /^[a-z0-9][a-z0-9_-]{1,29}$/.test(r.slug) && r.name.length >= 2 && r.discount_pct >= 1 && r.discount_pct <= 30 && r.share_pct >= 0 && r.share_pct <= 50
+    && r.finder_pct >= 0 && r.finder_pct <= 20 && r.brought_by !== r.id,
+  partner_payouts: r => r.n >= 1 && r.cents !== 0 && (r.undoes === null) === (r.cents > 0),
+};
+const clash = (table, rows, row) => (UNIQUE[table] || []).some(cols => rows.some(r => r !== row && cols.every(c => row[c] != null && r[c] === row[c])));
+
 class FakeSupabase {
   constructor({ confirmEmails = true } = {}) {
     this.confirmEmails = confirmEmails;
@@ -36,12 +47,13 @@ class FakeSupabase {
     this.access = new Map();     // access token → user id
     this.refresh = new Map();    // refresh token → user id
     this.pair = new Map();       // access token → the refresh token issued with it (one session)
-    this.tables = { profiles: [], orders: [], order_events: [], audit_log: [], order_messages: [], order_reads: [] };
-    this.seq = { orders: 0, order_events: 0, audit_log: 0, order_messages: 0, token: 0 };
+    this.tables = { profiles: [], orders: [], order_events: [], audit_log: [], order_messages: [], order_reads: [], partners: [], partner_payouts: [] };
+    this.seq = { partner_payouts: 0, orders: 0, order_events: 0, audit_log: 0, order_messages: 0, token: 0 };
     this.limits = new Map();     // rate_limit_hit counters: key → { count, reset }
     this.refuseForwarded = false; // true: Supabase refuses calls that carry sb-forwarded-for (switch off / wrong key)
     this.rpcMissing = false;     // true: the shared limiter is "not installed" (the site falls back to memory)
     this.oldOrders = false;      // true: the orders table has not got the refund columns yet
+    this.noSource = false;       // true: nor the columns for how the customer found us
     this.mail = [];              // recover / signup emails "sent"
     this.authCalls = [];         // every call to /auth/v1: { path, apikey, forwardedFor, bearer }
     this.calls = [];             // every non-Supabase request: { url, init }
@@ -60,7 +72,7 @@ class FakeSupabase {
   addUser({ email, password = 'correct horse 1', role = 'customer', confirmed = true, name, banned = false } = {}) {
     const id = crypto.randomUUID();
     this.users.set(id, { id, email, password, confirmed, meta: { display_name: name || email.split('@')[0] } });
-    this.tables.profiles.push({ id, email, display_name: name || email.split('@')[0], epic_name: null, role, banned, created_at: new Date().toISOString() });
+    this.tables.profiles.push({ id, email, display_name: name || email.split('@')[0], epic_name: null, role, banned, partner_id: null, partner_at: null, created_at: new Date().toISOString() });
     return id;
   }
   profile(id) { return this.tables.profiles.find(p => p.id === id); }
@@ -69,11 +81,16 @@ class FakeSupabase {
     const row = {
       id: crypto.randomUUID(), number: ++this.seq.orders, kind: 'boost', title: 'Boost di prova', details: {}, amount_cents: 1440, currency: 'eur',
       method: 'stripe', epic: 'Player One', status: 'paid', booster_id: null, stripe_session_id: null, stripe_payment_intent: 'pi_test_1',
-      paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND,
+      paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND, ...NO_LINK,
       created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...o,
     };
     if (!('paid_at' in o) && !['pending', 'canceled'].includes(row.status)) row.paid_at = row.created_at;
     this.tables.orders.push(row);
+    return row;
+  }
+  addPartner(p) {   // a streamer link
+    const row = { id: crypto.randomUUID(), user_id: null, brought_by: null, discount_pct: 5, share_pct: 15, finder_pct: 5, active: true, created_at: new Date().toISOString(), ...p };
+    this.tables.partners.push(row);
     return row;
   }
   events(orderId) { return this.tables.order_events.filter(e => e.order_id === orderId).map(e => e.type); }
@@ -172,6 +189,7 @@ class FakeSupabase {
       else if (op === 'in') { if (!val.slice(1, -1).split(',').includes(cell)) return false; }
       else if (op === 'gt') { if (row[col] === null || row[col] === undefined || !(Number(cell) > Number(val))) return false; }
       else if (op === 'lt') { if (row[col] == null || !(Date.parse(cell) < Date.parse(val))) return false; }   // used on timestamps
+      else if (spec === 'not.is.null') { if (row[col] == null) return false; }
       else if (op === 'is') { if (val !== 'null') throw new Error(`fake supabase: is.${val}`); if (row[col] != null) return false; }
       else throw new Error(`fake supabase: unsupported filter ${col}=${spec}`);
     }
@@ -205,6 +223,8 @@ class FakeSupabase {
       if (sent) return res(400, { code: 'PGRST204', message: `Could not find the '${sent}' column of 'orders' in the schema cache` });
     }
 
+    if (table === 'orders' && this.noSource && init.body && 'source' in JSON.parse(init.body)) return res(400, { code: 'PGRST204', message: "Could not find the 'source' column of 'orders' in the schema cache" });
+
     if (method === 'GET') {
       let list = rows.filter(r => this.match(r, params));
       const order = u.searchParams.get('order');
@@ -231,7 +251,8 @@ class FakeSupabase {
           if (!this.profile(raw.user_id)) return res(409, { message: 'violates foreign key constraint' });
           if (!(raw.amount_cents >= 50)) return res(400, { message: 'violates check constraint' });
           row = { id: crypto.randomUUID(), number: ++this.seq.orders, details: {}, currency: 'eur', status: 'pending', booster_id: null, stripe_session_id: null,
-            stripe_payment_intent: null, paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND, created_at: now, updated_at: now, ...raw };
+            stripe_payment_intent: null, paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND, ...NO_LINK, created_at: now, updated_at: now, ...raw };
+          if ((row.partner_id === null) !== (row.partner_pct === null) || (row.finder_id === null) !== (row.finder_pct === null) || (!row.partner_id && row.discount_cents)) return res(400, { message: 'violates check constraint' });
         } else if (table === 'order_messages') {
           if (!this.order(raw.order_id)) return res(409, { message: 'violates foreign key constraint' });
           if (!raw.body || [...raw.body].length > 1000) return res(400, { message: 'violates check constraint' });
@@ -239,6 +260,11 @@ class FakeSupabase {
         } else if (table === 'order_reads') {
           if (rows.some(r => r.order_id === raw.order_id && r.user_id === raw.user_id)) return res(409, { message: 'duplicate key' });
           row = { last_id: 0, ...raw };
+        } else if (UNIQUE[table]) {
+          row = table === 'partners' ? { id: crypto.randomUUID(), user_id: null, brought_by: null, discount_pct: 5, share_pct: 15, finder_pct: 5, active: true, created_at: now, ...raw }
+            : { id: ++this.seq[table], undoes: null, actor_id: null, created_at: now, ...raw };
+          if (!VALID[table](row)) return res(400, { message: 'violates check constraint' });
+          if (clash(table, rows, row)) return res(409, { message: 'duplicate key' });
         } else row = { id: ++this.seq[table], data: {}, created_at: now, actor_id: null, ...raw };
         rows.push(row); made.push(row);
       }
@@ -249,6 +275,9 @@ class FakeSupabase {
       const patch = JSON.parse(init.body);
       const no = table === 'orders' && hit.map(r => guard(r, { ...r, ...patch })).find(Boolean);
       if (no) return res(400, { code: 'P0001', message: `orders: ${no}` });
+      if (table === 'partner_payouts') return res(403, { message: 'permission denied for table partner_payouts' });
+      if (UNIQUE[table] && hit.some(r => !VALID[table]({ ...r, ...patch }))) return res(400, { message: 'violates check constraint' });
+      if (UNIQUE[table] && hit.some(r => clash(table, rows.filter(x => x !== r), { ...r, ...patch }))) return res(409, { message: 'duplicate key' });
       hit.forEach(r => Object.assign(r, patch, table === 'orders' ? { updated_at: new Date().toISOString() } : {}));
       return out(hit);
     }

@@ -15,7 +15,8 @@ export default function PrivacyIt() {
       <h2>Quali dati raccogliamo</h2>
       <ul>
         <li><b>Account:</b> indirizzo email, nome visualizzato e password. La password è gestita dal servizio di autenticazione e conservata in forma cifrata: noi non la vediamo.</li>
-        <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi e il nome Epic Games che ci indichi. Non ti chiediamo mai la password di Epic Games sul sito.</li>
+        <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi, il nome Epic Games che ci indichi e la tua risposta alla domanda “Come ci hai trovato?”. Non ti chiediamo mai la password di Epic Games sul sito.</li>
+        <li><b>Lo streamer che ti ha mandato:</b> se arrivi da un link sconto o scrivi il nome di uno streamer quando ordini, quale e quando. Lo teniamo 30 giorni nel browser e sul tuo account per applicarti lo sconto, e resta scritto sugli ordini che fai con quello sconto.</li>
         <li><b>Messaggi:</b> quello che scrivi nella chat di un ordine, con data e ora. Non scrivere password o codici in chat.</li>
         <li><b>Pagamenti:</b> i dati della carta o del conto PayPal li inserisci direttamente sulle pagine di Stripe o PayPal. Noi riceviamo solo l’esito e gli identificativi tecnici del pagamento, mai il numero della carta.</li>
         <li><b>Dati tecnici:</b> indirizzo IP e informazioni sul dispositivo e sul browser, registrati dal fornitore di hosting per far funzionare e proteggere il sito. Usiamo l’indirizzo IP anche per limitare le richieste ripetute (protezione da abusi).</li>
@@ -24,9 +25,9 @@ export default function PrivacyIt() {
 
       <h2>Perché li usiamo e su quale base</h2>
       <ul>
-        <li><b>Eseguire il contratto</b> (art. 6.1.b): creare e proteggere il tuo account, gestire gli ordini, incassare i pagamenti, assegnare un booster o un coach, assisterti e rimborsarti.</li>
+        <li><b>Eseguire il contratto</b> (art. 6.1.b): creare e proteggere il tuo account, gestire gli ordini, incassare i pagamenti, applicare lo sconto di uno streamer, assegnare un booster o un coach, assisterti e rimborsarti.</li>
         <li><b>Obblighi di legge</b> (art. 6.1.c): conservare le registrazioni contabili e fiscali delle vendite.</li>
-        <li><b>Legittimo interesse</b> (art. 6.1.f): sicurezza del sito, prevenzione di frodi e abusi, difesa di un diritto in caso di contestazione.</li>
+        <li><b>Legittimo interesse</b> (art. 6.1.f): sicurezza del sito, prevenzione di frodi e abusi, difesa di un diritto in caso di contestazione, calcolo di quanto spetta allo streamer che ti ha portato qui.</li>
       </ul>
       <p>Fornire email e dati dell’ordine è necessario per usare il servizio: senza, non possiamo accettare l’ordine.</p>
 
@@ -36,6 +37,7 @@ export default function PrivacyIt() {
         <li><b>Vercel</b>: hosting del sito.</li>
         <li><b>Stripe</b> e <b>PayPal</b>: elaborazione dei pagamenti. Ciascuno è titolare autonomo per i dati di pagamento che raccoglie, secondo le proprie informative.</li>
         <li><b>Il booster o il coach assegnato al tuo ordine</b>: vede il lavoro da svolgere, il nome Epic Games e i messaggi della chat di quell’ordine. Non vede la tua email né i dati di pagamento. Se l’ordine passa a un altro booster o coach, i messaggi già scritti li legge lui, e chi c’era prima non li vede più.</li>
+        <li><b>Lo streamer da cui arrivi</b>, per link o perché ne hai scritto il nome, e chi l’ha portato su Aerial: vedono numero, servizio, data e stato dell’ordine e quanto ci guadagnano. Non vedono il tuo nome, la tua email, il nome Epic Games né la chat.</li>
       </ul>
       <p>Vercel, Stripe e PayPal possono trattare dati anche fuori dallo Spazio economico europeo, in particolare negli Stati Uniti. Quando succede, il trasferimento si basa su una decisione di adeguatezza della Commissione europea (EU-US Data Privacy Framework) o sulle clausole contrattuali standard.</p>
 
@@ -43,6 +45,7 @@ export default function PrivacyIt() {
       <p>Usiamo solo strumenti tecnici, necessari al funzionamento, per i quali non serve il consenso:</p>
       <ul>
         <li><b>aerial_at</b> e <b>aerial_rt</b>: cookie di sessione, creati quando accedi, per riconoscerti mentre usi l’account. Non sono leggibili dagli script della pagina (HttpOnly). Il primo dura un’ora, il secondo al massimo 30 giorni; si cancellano quando esci.</li>
+        <li><b>aerial_da</b>: cookie creato solo se apri il link sconto di uno streamer. Contiene il nome del link e il momento in cui l’hai aperto, serve ad applicarti lo sconto e dura 30 giorni.</li>
         <li><b>aerial-quote</b> (memoria locale del browser): ricorda l’ultimo preventivo del calcolatore, così lo ritrovi quando torni.</li>
         <li><b>aerial-theme</b> e <b>aerial-lang</b> (memoria locale del browser): ricordano il tema chiaro o scuro e la lingua che hai scelto.</li>
         <li><b>aerial-thanked</b> (memoria della scheda, si cancella quando la chiudi): evita di ripetere l’animazione di conferma dell’ordine.</li>

@@ -6,13 +6,15 @@ import { getSession } from '../../lib/session.js';
 import { msg } from '../../lib/i18n.js';
 import { useLang } from '../LangProvider.js';
 import { LangSwitch, ThemeToggle } from '../Tools.js';
+import { useLanding } from './LandingProvider.js';
 
 const LINKS = [['services', msg('Servizi')], ['process', msg('Come funziona')], ['price', msg('Prezzi')], ['coaching', msg('Coaching')], ['faq', msg('FAQ')]];
 
 // The fixed bar: turns solid on scroll, shows how far down the page you are, marks the current section,
-// and holds the mobile menu. The account link appears once we know accounts are switched on.
+// and holds the mobile menu. Under it, the discount of the streamer link the visitor came from. The account link appears once we know accounts are switched on.
 export default function Header() {
   const { lang, t, href } = useLang();
+  const { link } = useLanding();
   const bar = useRef(null), progress = useRef(null), menuBtn = useRef(null);
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
@@ -48,6 +50,7 @@ export default function Header() {
   return (
     <header className={`bar${solid ? ' solid' : ''}${open ? ' open' : ''}`} id="bar" ref={bar}>
       <a className="brand" href="#hero" aria-label={t('Aerial, torna su')}><Mark id="mk-bar" /><Wordmark /></a>
+      {link ? <p className="deal" role="status">{link.own ? t('È il tuo link: lo sconto vale per chi lo apre, non per te.') : t('Sconto del {pct}% da {name}, su tutto', link)}</p> : null}
       <button type="button" className="menu-btn" id="menuBtn" ref={menuBtn} aria-label="Menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(o => !o)}><i /></button>
       <nav className="nav" id="nav" aria-label={t('Sezioni')}>
         {LINKS.map(([id, text]) => (

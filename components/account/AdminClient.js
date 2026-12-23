@@ -7,9 +7,10 @@ import { msg } from '@/lib/i18n.js';
 import { useLang } from '@/components/LangProvider.js';
 import { OrderSkeletons, Tabs } from './ui.js';
 import AdminOrders from './AdminOrders.js';
+import AdminPartners from './AdminPartners.js';
 import AdminUsers from './AdminUsers.js';
 
-// The admin panel: orders and users. Anyone who is signed in but not an admin sees why they cannot use it.
+// The admin panel: orders, users and streamer links. Anyone who is signed in but not an admin sees why they cannot use it.
 export default function AdminClient() {
   const { t } = useLang();
   const [session] = useSession({ required: true });
@@ -32,6 +33,7 @@ export default function AdminClient() {
       <div role="tabpanel" id="admin-panel">
         <AdminOrders active={tab === 'orders'} />
         <AdminUsers active={tab === 'users'} meId={user.id} />
+        <AdminPartners active={tab === 'partners'} />
       </div>
     );
   }
@@ -43,7 +45,7 @@ export default function AdminClient() {
         <div className="head">
           <h1>{t('Pannello admin')}</h1>
           {admin && (
-            <Tabs value={tab} onChange={setTab} items={[['orders', msg('Ordini')], ['users', msg('Utenti')]]} panel="admin-panel" />
+            <Tabs value={tab} onChange={setTab} items={[['orders', msg('Ordini')], ['users', msg('Utenti')], ['partners', msg('Streamer')]]} panel="admin-panel" />
           )}
         </div>
         {content}

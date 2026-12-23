@@ -1,12 +1,14 @@
 // /api/auth — sign up, sign in, sign out and password recovery.
-//   GET                                   → { enabled, user, paypal }  (user is null when nobody is signed in;
-//                                           paypal says whether it can be offered as a payment method)
+//   GET                                   → { enabled, user, paypal, deal }  (user is null when nobody is signed in;
+//                                           paypal says whether it can be offered as a payment method;
+//                                           deal is the streamer link in force, see _lib/partners.js, or null)
 //   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
 // Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
 const { send, readJson, siteUrl, paypalReady } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const db = require('./_lib/db.js');
 const limit = require('./_lib/limit.js');
+const partners = require('./_lib/partners.js');
 const { isWeak } = require('./_lib/passwords.js');
 const { clientIp } = require('../ratelimit.js');
 const { sameOrigin, sessionCookies, clearCookies, parseCookies, COOKIE_AT } = require('./_lib/http.js');
@@ -27,15 +29,25 @@ function authError(res, e, fallback) {
   return send(res, 400, { error: fallback || GENERIC });
 }
 
+// A discount that cannot be read right now must not stop anybody from signing in.
+async function dealOf(req, profile) {
+  try {
+    const deal = await partners.dealFor(req, profile);
+    if (profile) await partners.keep(profile.id, deal);
+    return partners.publicDeal(deal);
+  } catch (e) { console.error('[auth] link', e.message); return null; }
+}
+
 async function me(req, res) {
   const paypal = paypalReady();
-  if (!db.configured()) return send(res, 200, { enabled: false, user: null, paypal });
+  if (!db.configured()) return send(res, 200, { enabled: false, user: null, paypal, deal: null });
   try {
     const who = await A.resolve(req, res);
-    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null, paypal });
+    const profile = who && !who.profile.banned ? who.profile : null;
+    return send(res, 200, { enabled: true, user: profile ? A.publicUser(profile) : null, paypal, deal: await dealOf(req, profile) });
   } catch (e) {
     console.error('[auth]', e);
-    return send(res, 200, { enabled: true, user: null, unavailable: true, paypal });
+    return send(res, 200, { enabled: true, user: null, unavailable: true, paypal, deal: null });
   }
 }
 
@@ -74,6 +86,9 @@ async function signup(req, res, b) {
   if (await throttle(req, res, 'signup', ip => [[ip, 5]])) return;   // 5 new accounts an hour from one address
   try {
     const r = await A.signUp(email, password, { display_name: name || email.split('@')[0] }, `${siteUrl(req)}/accedi?confermato=1${langOf(b)}`, clientIp(req.headers));
+    // the confirmation email may be opened on another device: the link the visitor came from goes onto the new account now
+    const id = (r.user || r).id;
+    if (db.isUuid(id)) await dealOf(req, { id });
     if (r.access_token) {   // email confirmation is switched off in Supabase: signed in right away
       res.setHeader('Set-Cookie', sessionCookies(req, r));
       return send(res, 200, { ok: true, signedIn: true });

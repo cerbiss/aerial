@@ -19,7 +19,7 @@ import SceneLoader from '@/components/landing/SceneLoader.js';
 import Tilt from '@/components/landing/Tilt.js';
 import { Words } from '@/components/landing/Words.js';
 import { ViewHeadline } from '@/components/landing/Split.js';
-import { PresetButton, PlanButton, QuoteCard } from '@/components/landing/Buttons.js';
+import { PresetButton, PlanButton, PlanPrice, QuoteCard } from '@/components/landing/Buttons.js';
 
 export async function generateMetadata({ params }) {
   const { lang } = await params;
@@ -34,7 +34,6 @@ export default async function Home({ params }) {
   const h1 = t('Sali di rango, senza grindare');
 
   // Prices on the cards come from the price list, like everything that is charged.
-  const { single, five, season } = P.COACHING;
   const level = P.TIERS[0][3], duo = level * (1 + P.EXTRAS.duo.x);
   const whole = v => euro(lang, v, true);
 
@@ -145,21 +144,19 @@ export default async function Home({ params }) {
             <div className="plans">
               <article className="plan">
                 <h3>{t('Sessione singola')}</h3>
-                <div className="cost">{whole(single.eur)} <small>{t('un’ora')}</small></div>
+                <PlanPrice plan="single" />
                 <ul><li>{t('Un’ora dal vivo, in chiamata vocale')}</li><li>{t('Un replay analizzato')}</li><li>{t('Esercizi per la settimana')}</li></ul>
                 <PlanButton plan="single" className="btn-line">{t('Prenota una sessione')}</PlanButton>
               </article>
               <article className="plan pick">
                 <h3>{t('Cinque sessioni')}</h3>
-                <div className="cost">{whole(five.eur)} <small>{t('{price} a sessione', { price: whole(five.eur / 5) })}</small></div>
-                <p className="save-tag">{t('Risparmi {price} rispetto a cinque sessioni singole', { price: whole(single.eur * 5 - five.eur) })}</p>
+                <PlanPrice plan="five" />
                 <ul><li>{t('Cinque sessioni dal vivo')}</li><li>{t('Analisi dei replay illimitate')}</li><li>{t('Un piano di allenamento settimanale')}</li><li>{t('Chat con il coach tra una sessione e l’altra')}</li></ul>
                 <PlanButton plan="five" className="btn-blue">{t('Prenota cinque sessioni')}</PlanButton>
               </article>
               <article className="plan">
                 <h3>{t('Stagione')}</h3>
-                <div className="cost">{whole(season.eur)} <small>{t('al mese')}</small></div>
-                <p className="save-tag muted-tag">{t('Circa {price} a settimana', { price: whole(season.eur * 12 / 52) })}</p>
+                <PlanPrice plan="season" />
                 <ul><li>{t('Una sessione ogni settimana')}</li><li>{t('Dieci partite in duo al mese')}</li><li>{t('Preparazione ai tornei')}</li><li>{t('Prima scelta sugli orari')}</li></ul>
                 <PlanButton plan="season" className="btn-line">{t('Inizia una stagione')}</PlanButton>
               </article>

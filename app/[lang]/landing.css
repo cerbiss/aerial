@@ -82,6 +82,11 @@ button{font:inherit;color:inherit}
 .bar.open .menu-btn i{transform:rotate(45deg)}
 .bar.open .menu-btn i::before{transform:translateY(-6px) rotate(-90deg)}
 .bar-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;transform-origin:left;transform:scaleX(0);background:var(--orange)}
+/* the discount of the streamer link the visitor came from: a strip under the bar, there on the whole page */
+.deal{position:absolute;top:100%;left:0;right:0;padding:6px 16px;background:var(--blue);color:#fff;font-size:.86rem;font-weight:600;line-height:1.35;text-align:center;text-wrap:balance;animation:deal-in .35s var(--ease)}
+@keyframes deal-in{from{opacity:0;transform:translateY(-8px)}}
+html:has(.deal){scroll-padding-top:116px}
+html:has(.deal) .sticky{padding-top:clamp(124px,16vh,150px)}
 
 /* ---------- 3D stage ---------- */
 .car-still{display:block;position:relative;z-index:1;transition:opacity .5s ease, visibility 0s;width:auto;height:auto;max-width:min(60vw,700px);max-height:36vh;margin:0 auto}
@@ -191,6 +196,7 @@ html[data-foreign] .foreign{display:block}
 .quote-card{background:var(--paper);border-radius:var(--r-panel);box-shadow:var(--shadow), 0 0 0 1px var(--line-2);padding:22px 26px;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:4px 28px;align-items:center;text-align:left;min-width:min(620px,100%)}
 .quote-label{font-size:.82rem;color:var(--graphite)}
 .quote-route{font-weight:600;grid-column:1}
+.quote-price .was{font-weight:400;letter-spacing:0;font-variation-settings:"wdth" 100}
 .quote-price{grid-column:1;font-size:2rem;font-weight:640;letter-spacing:-.03em;line-height:1.1;font-variation-settings:"wdth" 125}
 .quote-card .ctas{grid-column:2;grid-row:1 / span 3}
 /* docked quote */
@@ -326,14 +332,20 @@ footer .legal-links a{color:var(--graphite)}
 .co-head h2{font-size:1.5rem;font-variation-settings:"wdth" 120}
 .co-x{width:40px;height:40px;border:0;border-radius:50%;background:var(--studio);cursor:pointer;font-size:1.4rem;line-height:1}
 @media (hover:hover){.co-x:hover{background:var(--hover)}}
-.co-sum{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:14px 16px;border-radius:14px;background:var(--studio)}
-.co-item{font-weight:600;font-size:.95rem}
+.co-sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;padding:14px 16px;border-radius:14px;background:var(--studio)}
+.co-item{flex:1;font-weight:600;font-size:.95rem}
+.co-deal{flex-basis:100%;font-size:.86rem;font-weight:600;color:var(--green)}
 .co-price{font-size:1.5rem;font-weight:640;letter-spacing:-.02em;white-space:nowrap;font-variation-settings:"wdth" 120}
 .co-f{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--graphite)}
-.co-f input{height:48px;padding:0 14px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--field);font:inherit;font-size:max(16px,1rem);color:var(--ink)}   /* never under 16px, or iOS zooms into it */
+.co-f :is(input,select){width:100%;height:48px;padding:0 14px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--field);font:inherit;font-size:max(16px,1rem);color:var(--ink)}   /* never under 16px, or iOS zooms into it */
 .co-f input::placeholder{color:var(--graphite);opacity:1}
-.co-f input:focus-visible{outline:2px solid var(--blue);outline-offset:1px;border-color:transparent}
+.co-f :is(input,select):focus-visible{outline:2px solid var(--blue);outline-offset:1px;border-color:transparent}
 .co-f small{font-size:.8rem}
+.co-f small.yes{color:var(--green);font-weight:600}
+.co-f small.no{color:var(--hot);font-weight:600}
+.co-from{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 14px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--line);font-size:.9rem}
+.co-from button{flex:none;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:var(--studio);font-size:.86rem;font-weight:600;cursor:pointer}
+@media (hover:hover){.co-from button:hover{background:var(--hover)}}
 .co-pay{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .co-pay legend{font-size:.9rem;color:var(--graphite);margin-bottom:6px;padding:0}
 .co-m{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;transition:box-shadow .2s, background-color .2s}
@@ -356,7 +368,7 @@ footer .legal-links a{color:var(--graphite)}
 .co-gate{display:none;flex-direction:column;gap:12px}
 .co-gate p{margin:0;color:var(--graphite);font-size:.95rem}
 .co-gate .btn{width:100%}
-.checkout form.locked > :is(.co-f,.co-pay,.co-c,.co-go,.co-fine,.co-who){display:none}
+.checkout form.locked > :is(.co-f,.co-from,.co-pay,.co-c,.co-go,.co-fine,.co-who){display:none}
 .checkout form.locked .co-gate{display:flex}
 .co-f input[readonly]{background:var(--studio);color:var(--graphite)}
 

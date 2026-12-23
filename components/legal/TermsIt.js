@@ -22,6 +22,7 @@ export default function TermsIt() {
 
       <h2>4. Ordine e prezzo</h2>
       <p>Il prezzo che vedi nel riepilogo prima di pagare è quello che paghi, in euro. Il calcolatore dà un’indicazione; il prezzo dell’ordine viene ricalcolato dal nostro sistema al momento del pagamento. L’ordine è concluso quando il pagamento va a buon fine; il servizio parte dopo che abbiamo assegnato un booster o un coach.</p>
+      <p>Il link di uno streamer, o il suo nome scritto quando ordini, dà lo sconto indicato nella pagina su ogni ordine fatto nei 30 giorni successivi. Se ne usi più di uno vale l’ultimo; due sconti non si sommano, e nessuno ha lo sconto con il proprio link. Quando ordini ti chiediamo come ci hai trovato: rispondi il vero. Per gli ordini che ci manda, lo streamer riceve da noi un compenso: il suo link è quindi una pubblicità. Possiamo spegnere un link in qualsiasi momento, senza effetti sugli ordini già pagati.</p>
 
       <h2>5. Pagamento</h2>
       <p>Paghi con carta, Apple Pay o Google Pay sulla pagina di Stripe oppure, quando è disponibile, con PayPal. L’importo viene addebitato <b>subito</b>. Se non troviamo un booster o un coach per il tuo ordine, te lo rimborsiamo per intero. Non vediamo e non conserviamo i dati della tua carta.</p>
