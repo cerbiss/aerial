@@ -68,6 +68,7 @@ Checkout opens from the calculator, the closing quote card and the coaching plan
 - The buyer is **charged at once**: Stripe with a normal card payment (Apple Pay and Google Pay come with it), PayPal with `intent=CAPTURE`, captured in `server/api/paypal-return.js`. Holding the amount and charging later was dropped because a card hold lapses after about 7 days, less than many orders take.
 - Money goes back with a **refund**, from the admin panel only: all of it, or the part not delivered (`refundFor` in `lib/pricing.js` works it out from the rank that was reached). Refund from the panel, not from the Stripe or PayPal dashboard, or the site will not know. The providers keep their fees, and Stripe takes refunds out of the account's balance: leave some there before paying out to the bank.
 - `server/api/stripe-webhook.js` checks Stripe's signature, moves the order to "paid" and, like the PayPal return, posts it to `ORDER_WEBHOOK_URL` (a Discord channel webhook works) and to the function logs.
+- Every Stripe call names the API version it was written for (`STRIPE_VERSION` in `server/api/_lib/pay.js`), so a change on Stripe's side cannot break payments by itself. The fakes refuse any parameter that version does not have (`tests/stripe-params.json`, taken from github.com/stripe/openapi). When the payment page cannot be opened, the reason is in the order's "Storico" in the admin panel.
 - PayPal is offered only when `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are set.
 - `/grazie` and `/annullato` are the return pages.
 

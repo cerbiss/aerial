@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const { FakeSupabase, res } = require('./fake-supabase.js');
+const { stripeSays } = require('./stripe-says.js');
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_x';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_t';
@@ -37,6 +38,8 @@ function world(opts) {
     if (url.startsWith('https://discord.test')) { w.discord.push(JSON.parse(init.body).content); return res(204, null); }
     if (url.includes('stripe.com')) {
       w.stripe.push({ url, init });
+      const no = stripeSays(url, init);
+      if (no) return res(400, { error: { message: no } });
       if (url.endsWith('/v1/checkout/sessions')) return res(200, { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
       if (w.stripeFails) return res(402, { error: { message: 'Your card was declined.' } });
       if (url.includes('/v1/refunds?')) return res(200, { data: w.refundsMade });

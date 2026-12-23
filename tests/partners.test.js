@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { FakeSupabase, res } = require('./fake-supabase.js');
+const { stripeSays } = require('./stripe-says.js');
 const P = require('../lib/pricing.js');
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_x';
@@ -24,6 +25,8 @@ const clicked = (slug, daysAgo = 0) => `aerial_da=${slug}.${Math.floor((Date.now
 function world(opts) {
   const fake = new FakeSupabase(opts).install(), w = { fake, stripe: [] };
   fake.other = async (url, init = {}) => {
+    const no = stripeSays(url, init);
+    if (no) return res(400, { error: { message: no } });
     if (url.endsWith('/v1/checkout/sessions')) { w.stripe.push(new URLSearchParams(String(init.body))); return res(200, { id: `cs_${w.stripe.length}`, url: 'https://checkout.stripe.com/c/pay/x' }); }
     if (url.endsWith('/v1/refunds')) return res(200, { id: 're_1', status: 'succeeded' });
     return res(404, { error: 'unmocked' });
