@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { toast } from '@/components/Toaster.js';
 import { STATUS_ADMIN } from '@/lib/client.js';
 import { msg, orderTitle } from '@/lib/i18n.js';
+import { SOURCE_LABEL } from '@/lib/sources.js';
 import { useLang } from '@/components/LangProvider.js';
 import { get, post } from './adminApi.js';
 import { Chat, ChatButton, useChat } from './Chat.js';
@@ -32,6 +33,7 @@ const EVENT_LABEL = {
   created: msg('Ordine creato'), paid: msg('Pagato'), assigned: msg('Assegnato a {booster}'), started: msg('Iniziato'),
   delivered: msg('Segnato come finito'), reopened: msg('Il cliente dice che manca qualcosa: {reason}'), completed: msg('Completato'),
   refunded: msg('Rimborsati {price}'), refund_failed: msg('Rimborso fallito: {error}'), canceled: msg('Annullato'),
+  attached: msg('Streamer dell’ordine: {name}'),
 };
 
 function useHistory(orderId) {
@@ -52,17 +54,41 @@ function History({ open, load }) {
   } else if (!load.data.events.length) {
     rows = <li>{t('Nessun evento.')}</li>;
   } else {
-    rows = load.data.events.map((e, i) => <li key={i}>{when(e.created_at)}: <b>{t(EVENT_LABEL[e.type] || e.type, { booster: '?', error: '', reason: '', ...e.data, price: money((e.data || {}).cents || 0) })}</b> ({t(WHO[e.actor] || e.actor)})</li>);
+    rows = load.data.events.map((e, i) => <li key={i}>{when(e.created_at)}: <b>{t(EVENT_LABEL[e.type] || e.type, { booster: '?', error: '', reason: '', ...e.data, name: (e.data || {}).name || t('Nessuno'), price: money((e.data || {}).cents || 0) })}</b> ({t(WHO[e.actor] || e.actor)})</li>);
   }
   return <ul className="hist">{rows}</ul>;
 }
 
-function OrderCard({ o, boosters, busy, run, refresh }) {
+// The streamer who sent this customer, chosen by hand when the order does not say: the name was forgotten or misspelt.
+function AttachPanel({ o, links, busy, run, onClose }) {
+  const { t } = useLang();
+  const [id, setId] = useState(o.partner_id || '');
+  const send = async e => {
+    e.preventDefault();
+    await run({ action: 'attach', order_id: o.id, partner_id: id || null }, t('Streamer dell’ordine #{n} aggiornato.', { n: o.number }));
+    onClose();
+  };
+  return (
+    <form className="refund" onSubmit={send}>
+      <label className="f"><span>{t('Chi ha mandato questo cliente?')}</span>
+        <select value={id} onChange={e => setId(e.target.value)}><option value="">{t('Nessuno')}</option>{links.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+      </label>
+      <p className="small muted">{t('Prende la sua quota su questo ordine. Il cliente ha pagato il prezzo pieno: non cambia niente per lui.')}</p>
+      <div className="btns">
+        <button type="submit" className="btn btn-sm btn-blue" disabled={busy || id === (o.partner_id || '')}>{t('Salva')}</button>
+        <button type="button" className="btn btn-sm" onClick={onClose}>{t('Indietro')}</button>
+      </div>
+    </form>
+  );
+}
+
+function OrderCard({ o, boosters, links, busy, run, refresh }) {
   const { t, money, when } = useLang();
   const [boosterId, setBoosterId] = useState(o.booster_id || '');
   const history = useHistory(o.id);
   const chat = useChat(o.unread, refresh);
   const [refund, setRefund] = useState(false);
+  const [attach, setAttach] = useState(false);
   const coaching = o.kind === 'coaching';
   const price = money(o.amount_cents);
 
@@ -75,6 +101,7 @@ function OrderCard({ o, boosters, busy, run, refresh }) {
     if (confirm(t('Annullare l’ordine #{n}? Il cliente non ha ancora pagato.', { n: o.number }))) step('cancel', t('Ordine #{n} annullato.', { n: o.number }));
   };
   const canAssign = ['paid', 'assigned', 'active'].includes(o.status);
+  const canAttach = links.length > 0 && !o.discount_cents && !['pending', 'canceled'].includes(o.status);
   const canRefund = o.paid_at && o.status !== 'refunded' && o.refunded_cents < o.amount_cents && !o.refund_pending_cents;
 
   return (
@@ -90,6 +117,8 @@ function OrderCard({ o, boosters, busy, run, refresh }) {
         <span>Epic: <b>{o.epic}</b></span>
         <span>{when(o.created_at)}</span>
         {o.refunded_cents ? <span>{t('Rimborsati:')} <b>{money(o.refunded_cents)}</b></span> : null}
+        {o.link ? <span>{t('Streamer:')} <b>{o.link}</b> ({!o.discount_cents ? t('assegnato a mano') : (o.source === 'link' ? t('dal link') : t('nome scritto dal cliente')) + `, −${money(o.discount_cents)}`})</span> : null}
+        {SOURCE_LABEL[o.source] && !o.discount_cents ? <span>{t('Trovati così:')} <b>{t(SOURCE_LABEL[o.source])}{o.source_name ? ` (“${o.source_name}”)` : ''}</b></span> : null}
         {o.booster ? <span>{coaching ? t('Coach:') : t('Booster:')} <b>{o.booster.display_name}</b></span> : null}
       </div>
       <div className="acts">
@@ -116,9 +145,11 @@ function OrderCard({ o, boosters, busy, run, refresh }) {
           </span>
         ) : null}
         {o.chat ? <ChatButton chat={chat} /> : null}
+        {canAttach ? <button type="button" className="btn btn-sm" aria-expanded={attach} onClick={() => setAttach(v => !v)}>{t('Streamer')}</button> : null}
         <button type="button" className="btn btn-sm" aria-expanded={history.open} onClick={history.toggle}>{t('Storico')}</button>
       </div>
       {refund && canRefund ? <RefundPanel o={o} busy={busy} run={run} onClose={() => setRefund(false)} /> : null}
+      {attach && canAttach ? <AttachPanel o={o} links={links} busy={busy} run={run} onClose={() => setAttach(false)} /> : null}
       <History open={history.open} load={history.load} />
       {chat.open ? <Chat orderId={o.id} kind={o.kind} number={o.number} /> : null}
     </article>
@@ -137,7 +168,7 @@ export default function AdminOrders({ active }) {
   const list = useLoad(async () => {
     const f = FILTERS.find(x => x.key === filter);
     const [d, b] = await Promise.all([get({ view: 'orders', status: f.st.join(','), q: search }), get({ view: 'boosters' })]);
-    return { orders: d.orders, counts: d.counts, boosters: b.boosters };
+    return { orders: d.orders, counts: d.counts, links: d.links || [], boosters: b.boosters };
   }, [filter, search], active);
 
   useFresh(list.reload, active && !busy);
@@ -158,7 +189,7 @@ export default function AdminOrders({ active }) {
   if (list.error) body = <LoadError error={list.error} onRetry={list.reload} />;
   else if (!data) body = <OrderSkeletons count={3} />;
   else if (!data.orders.length) body = <Empty>{filter === 'paid' ? t('Nessun ordine in attesa di un booster.') : t('Nessun ordine qui.')}</Empty>;
-  else body = data.orders.map(o => <OrderCard key={`${o.id}:${o.status}:${o.booster_id || ''}`} o={o} boosters={data.boosters} busy={busy} run={run} refresh={list.reload} />);
+  else body = data.orders.map(o => <OrderCard key={`${o.id}:${o.status}:${o.booster_id || ''}`} o={o} boosters={data.boosters} links={data.links} busy={busy} run={run} refresh={list.reload} />);
 
   return (
     <section hidden={!active}>

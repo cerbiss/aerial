@@ -57,7 +57,7 @@ function RankField({ id, label, value, min = 0, max = MAX_RANK, onChange, lessLa
 }
 
 export default function Calculator() {
-  const { s, quote, actions, openCheckout } = useLanding();
+  const { s, quote, actions, orderQuote } = useLanding();
   const { t } = useLang();
   const seg = useRef(null);
 
@@ -72,7 +72,7 @@ export default function Calculator() {
   };
   const submit = e => {
     e.preventDefault();
-    openCheckout({ order: quote.order, label: quote.label, price: quote.price });
+    orderQuote();
   };
   const from = s.from, to = s.to;
 
@@ -124,7 +124,7 @@ export default function Calculator() {
         </div>
         <button className="btn btn-blue btn-lg" type="submit">{t('Ordina il boost')}</button>
       </div>
-      <p className={`save${!quote.bundle && quote.save ? ' nudge' : ''}`} id="save" aria-live="polite">{quote.save}</p>
+      <p className={`save${quote.nudge ? ' nudge' : ''}`} id="save" aria-live="polite">{quote.save}</p>
       <p className="assure">{t('Se non troviamo un booster ti rimborsiamo tutto. Se ci fermiamo prima dell’obiettivo, i livelli che mancano.')}</p>
     </form>
   );

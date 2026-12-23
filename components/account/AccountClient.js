@@ -8,6 +8,7 @@ import { orderTitle } from '@/lib/i18n.js';
 import { useLang } from '@/components/LangProvider.js';
 import Swap from '@/components/Swap.js';
 import { Chat, ChatButton, useChat } from './Chat.js';
+import MyLink from './MyLink.js';
 import { BoosterSteps, CustomerSteps } from './OrderSteps.js';
 import { Badge, Empty, FieldSkeletons, FormError, LoadError, OrderSkeletons, Progress } from './ui.js';
 import { useFresh, useLoad } from './useLoad.js';
@@ -28,6 +29,7 @@ function OrderRow({ o, mine, refresh }) {
         <span>{when(o.created_at)}</span>
         {o.booster ? <span>{coaching ? t('Coach:') : t('Booster:')} <b>{o.booster.display_name}</b></span> : null}
         {o.epic ? <span>{t('Giocatore:')} <b>{o.epic}</b></span> : null}
+        {o.discount_cents ? <span>{t('Sconto:')} <b>{money(o.discount_cents)}</b></span> : null}
       </div>
       {mine ? <Progress status={o.status} kind={coaching ? 'coaching' : 'boost'} /> : null}
       {mine && o.refunded_cents ? <p className="small muted">{t('Rimborsati {price}: di solito arrivano in 5-10 giorni lavorativi, dove hai pagato.', { price: money(o.refunded_cents) })}</p> : null}
@@ -118,6 +120,8 @@ export default function AccountClient() {
             <OrderList load={orders} pick={d => d.assigned || []} emptyText={t('Nessun ordine assegnato per ora.')} />
           </section>
         )}
+
+        {orders.data && orders.data.link ? <MyLink p={orders.data.link} /> : null}
 
         <section className="card">
           <h2>{t('I miei ordini')}</h2>

@@ -52,12 +52,18 @@ async function getOrder(id) {
 
 // ---------- checkout side ----------
 async function create(profile, o) {
-  const [row] = await db.insert('orders', {
+  const order = {
     user_id: profile.id, kind: o.kind, title: o.name, details: o.details || {},
-    amount_cents: o.cents, method: o.method, epic: o.epic,
+    amount_cents: o.cents, method: o.method, epic: o.epic, ...o.link,   // o.link: the streamer link it came from (see partners.js)
     refunded_cents: 0,   // written on purpose: on a database without the refund columns this fails, before anybody pays
+  };
+  // o.source: how the customer found us. Not worth losing a sale for: on a database that has not got those columns yet
+  // the order is saved without them (the history has them anyway).
+  const [row] = await db.insert('orders', { ...order, ...o.source }).catch(e => {
+    if (e.status === 400 && /'source/.test(e.message)) return db.insert('orders', order);
+    throw e;
   });
-  await event(row.id, profile.id, 'created', { method: o.method, amount_cents: o.cents });
+  await event(row.id, profile.id, 'created', { method: o.method, amount_cents: o.cents, ...o.source });
   return row;
 }
 
@@ -269,22 +275,31 @@ const closing = o => ({
 
 const brief = p => (p ? { id: p.id, email: p.email, display_name: p.display_name } : null);
 
+// The names of the streamers whose links these orders came from.
+async function linkNames(orders) {
+  const ids = [...new Set(orders.map(o => o.partner_id).filter(Boolean))], names = {};
+  for (let i = 0; i < ids.length; i += 60) (await db.select('partners', { id: inList(ids.slice(i, i + 60)), select: 'id,name' })).forEach(p => { names[p.id] = p.name; });
+  return names;
+}
+
 async function listAdmin({ statuses, q }) {
   const query = { select: '*', order: 'created_at.desc', limit: '150' };
   const wanted = (statuses || []).filter(s => STATUSES.includes(s));
   if (wanted.length) query.status = inList(wanted);
   const orders = await db.select('orders', query);
-  const people = await peopleById(orders.flatMap(o => [o.user_id, o.booster_id]));
+  const [people, links] = await Promise.all([peopleById(orders.flatMap(o => [o.user_id, o.booster_id])), linkNames(orders)]);
   let out = orders.map(o => ({
     id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, amount_cents: o.amount_cents, method: o.method,
     epic: o.epic, status: o.status, created_at: o.created_at, paid_at: o.paid_at || null, ...closing(o),
     refunded_cents: o.refunded_cents || 0, refund_pending_cents: o.refund_pending_cents ?? null, refund_retry: refundStale(o),
     booster_id: o.booster_id, customer: brief(people[o.user_id]), booster: brief(people[o.booster_id]),
+    discount_cents: o.discount_cents || 0, link: o.partner_id ? links[o.partner_id] || '?' : null, partner_id: o.partner_id || null,
+    source: o.source || null, source_name: o.source_name || null,
   }));
   const needle = String(q || '').trim().toLowerCase();
   if (needle) {
     out = out.filter(o => [`#${o.number}`, o.title, o.epic, o.customer && o.customer.email, o.customer && o.customer.display_name,
-      o.booster && o.booster.display_name].some(v => String(v || '').toLowerCase().includes(needle)));
+      o.booster && o.booster.display_name, o.link, o.source_name].some(v => String(v || '').toLowerCase().includes(needle)));
   }
   return out;
 }
@@ -323,7 +338,7 @@ async function listMine(userId) {
   const people = await peopleById(orders.map(o => o.booster_id));
   // a payment page left open is forgotten after an hour, unless PayPal is still checking the payment
   return orders.filter(o => o.status !== 'pending' || o.paypal_capture_id || Date.now() - Date.parse(o.created_at) < 36e5).map(o => ({
-    id: o.id, number: o.number, kind: o.kind, title: o.title, amount_cents: o.amount_cents, refunded_cents: o.refunded_cents || 0, status: o.status, created_at: o.created_at,
+    id: o.id, number: o.number, kind: o.kind, title: o.title, amount_cents: o.amount_cents, discount_cents: o.discount_cents || 0, refunded_cents: o.refunded_cents || 0, status: o.status, created_at: o.created_at,
     ...closing(o),
     booster: people[o.booster_id] ? { display_name: people[o.booster_id].display_name } : null,
   }));
@@ -338,7 +353,7 @@ async function listAssigned(boosterId) {
 }
 
 module.exports = {
-  OrderOpError, STATUSES, ROLES,
+  OrderOpError, STATUSES, ROLES, audit, event,
   create, attachProvider, abandon, markPaid, getOrder, own, start, deliver, confirm, reopen, settle, tell,
   assign, complete, cancel, refund, setRole, setBanned,
   listAdmin, counts, listUsers, listBoosters, history, listMine, listAssigned,

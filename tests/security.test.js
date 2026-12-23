@@ -110,7 +110,7 @@ test('password recovery: three emails an hour per mailbox, and the answer never 
 
 test('checkout: twelve payment pages an hour per account, and another account is not affected', async () => {
   const w = world();
-  const body = { order: { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [] }, epic: 'Player One', method: 'stripe', consent: true };
+  const body = { order: { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [] }, epic: 'Player One', method: 'stripe', consent: true, from: { how: 'other' } };
   for (let i = 0; i < 12; i++) assert.equal((await call(checkout, { method: 'POST', body, cookie: w.as(w.customer) })).status, 200, `call ${i + 1}`);
   const blocked = await call(checkout, { method: 'POST', body, cookie: w.as(w.customer) });
   assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers['retry-after']) > 0);

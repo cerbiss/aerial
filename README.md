@@ -37,6 +37,7 @@ server/api/_lib/       Supabase auth and database, orders, chat, payments, input
 server/adapter.js      Next Request/Response ↔ Node-style handler: body limit, rate limit, clean errors
 components/landing/    the home page's interactive parts: header, calculator, checkout, FAQ, steps, 3D scene
 lib/pricing.js         every price (the page and the payment API both read it)
+server/api/_lib/partners.js   streamer links: the discount, the shares, the payments noted
 lib/i18n.js            languages; the English texts are in lib/messages/en.json
 lib/boot.js            the two small scripts that set theme and language before the first paint
 supabase/schema.sql    tables, security, triggers
@@ -92,6 +93,20 @@ Setup:
 
 Until the three Supabase variables are set, accounts are off: checkout stays a guest checkout and `/admin` answers "not active".
 
+## Streamer links
+
+`/r/<name>` (`/en/r/<name>` for the English site) is a streamer's link. Whoever opens it gets a discount on everything for 30 days (5% unless changed) and lands on the coaching plans; the streamer gets a share of every order that had the discount. One rule: **no discount, no share.** The last link opened wins. It is kept in the `aerial_da` cookie and, for accounts, on the profile, so it survives a sign-up confirmed on another device. Nobody gets a discount or a share on their own orders.
+
+Not everybody uses the link, so the order form asks **"Come ci hai trovato?"** and no order goes through without an answer (`components/landing/FoundUs.js`, `applyTo` in `partners.js`). From a link it is already answered. Whoever says "a streamer" types the name, checked by `/api/streamer`, and gets the same discount; the names are never listed, or anybody could pick one for the discount. A name we do not know is saved as typed, the order goes ahead at full price after a warning, and the admin can give it to the right streamer afterwards with the "Streamer" button on the order (share only, no discount). The answer is in `orders.source` and `source_name`.
+
+The admin makes links under `/admin` → Streamer: name, address (it can never change: it is in the streamer's videos), the email of the streamer's account (optional), who brought them in, and three percentages: the customer's discount, the streamer's share, the share of whoever brought them in (one level only). An order keeps the percentages it was made with (`orders.partner_pct`, `finder_pct`, `discount_cents`; the database refuses to change them on an order that had a discount), so new terms only touch new orders.
+
+Shares are a percentage of what is left after refunds and the payment fee (`FEE` and `shareOf` in `lib/pricing.js`: 1.5% + 0.25 €, Stripe's price for European cards; a card that costs more is on the house). They count as earned when the order is `completed`. Totals are worked out from the orders every time, so a refund lowers them by itself, even below zero if the streamer had already been paid.
+
+The site sends no money. Pay the streamer outside, then press "Segna pagato": it adds a row to `partner_payouts`, which can only be added to (undoing one adds the opposite row). A streamer with an account sees their link, the sums and the orders behind them on `/account`, with nothing about the customers.
+
+It needs the `partners` and `partner_payouts` tables: run `supabase/schema.sql` again. Until then every `/r/` address is just the home page. In Italy a paid link is advertising and has to be labelled as such ("Pubblicità", "ADV").
+
 ## The chat inside an order
 
 From `paid` on, every order has a chat (`server/api/chat.js`, `components/account/Chat.js`): the customer on `/account`, the booster or coach under "Ordini assegnati a te", every admin on `/admin`. Nobody else gets in, and a booster who is replaced loses access with the order. It stays open until two weeks after completion; a refunded order's chat can only be read. The booster sees the customer's Epic name, never their account name or email.
@@ -102,7 +117,7 @@ It needs the `order_messages` and `order_reads` tables: run `supabase/schema.sql
 
 ## Privacy and terms
 
-`/privacy` and `/termini` describe what the site really does (Supabase in the EU, Vercel, Stripe, PayPal, two session cookies, five browser-storage keys, payment up front, refunds per undelivered level, withdrawal right). They need to say **who** sells the service: set `LEGAL_NAME`, `LEGAL_EMAIL` and `LEGAL_ADDRESS` (and `LEGAL_VAT` if you have one) in the Vercel environment and redeploy; until then both pages show a warning in place of the details. They are a solid template written from how the site works, not legal advice: have an accountant or lawyer read them once before you sell to the public, in particular the VAT, withdrawal and refund wording for your own situation.
+`/privacy` and `/termini` describe what the site really does (Supabase in the EU, Vercel, Stripe, PayPal, two session cookies, the cookie of a streamer link, five browser-storage keys, payment up front, refunds per undelivered level, withdrawal right). They need to say **who** sells the service: set `LEGAL_NAME`, `LEGAL_EMAIL` and `LEGAL_ADDRESS` (and `LEGAL_VAT` if you have one) in the Vercel environment and redeploy; until then both pages show a warning in place of the details. They are a solid template written from how the site works, not legal advice: have an accountant or lawyer read them once before you sell to the public, in particular the VAT, withdrawal and refund wording for your own situation.
 
 ## Running it for real customers
 
@@ -120,8 +135,8 @@ It needs the `order_messages` and `order_reads` tables: run `supabase/schema.sql
 What the code and the database enforce (each point has a test in `tests/`, and the SQL was run against a real Postgres):
 
 - **Payments.** Prices only come from `lib/pricing.js` on the server. The Stripe webhook checks the signature (any of several `v1` values, 5 minute tolerance) and moves an order from `pending` to `paid` only when Stripe says it is paid and its total and currency equal the order's; a mismatch leaves it `pending` and sends a ⚠️ message to `ORDER_WEBHOOK_URL` and the log.
-- **The database refuses what the code must never do** (`orders_guard` in `schema.sql`): an order's owner, amount, currency, method and kind never change, a status only moves along the order life above, and the refunded amount never goes down or above the price. To fix an order by hand: `alter table public.orders disable trigger orders_guard;`, edit, then `enable trigger orders_guard` again.
-- **Audit log.** Role and suspension changes are written to `public.audit_log` (who, whom, what). The server can add rows and read them, never edit or delete.
+- **The database refuses what the code must never do** (`orders_guard` in `schema.sql`): an order's owner, amount, currency, method, kind and streamer link never change, a status only moves along the order life above, and the refunded amount never goes down or above the price. To fix an order by hand: `alter table public.orders disable trigger orders_guard;`, edit, then `enable trigger orders_guard` again.
+- **Audit log.** Role and suspension changes, and changes to streamer links, are written to `public.audit_log` (who, whom, what). The server can add rows and read them, never edit or delete.
 - **Functions and tables.** Row level security with no public policy on every table, `revoke` from `anon` and `authenticated`, and `EXECUTE` on all helper functions revoked from the public API.
 - **Sessions.** `HttpOnly`, `Secure`, `SameSite=Lax` cookies; resetting a password ends the account's other sessions; a suspended account is refused on its next request.
 - **Supabase's own per-IP limits.** By default Supabase sees only our server's address, so its 30-sign-ins-per-5-minutes allowance is shared by every visitor. Set `SUPABASE_FORWARD_IP=1` after turning on "Enable IP address forwarding" (Authentication → Rate Limits) and sign-up, sign-in, recovery and refresh calls carry the visitor's own address (`sb-forwarded-for`, with the secret key, as Supabase requires).

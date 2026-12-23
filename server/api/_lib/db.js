@@ -38,6 +38,17 @@ async function rest(method, table, { query, body, prefer } = {}) {
 
 // All of these resolve to an array of rows.
 const select = (table, query) => rest('GET', table, { query }).then(r => r || []);
+// Every row, a page at a time: Supabase cuts an answer at 1000 rows, and a sum of money must not miss any. Needs `id` in
+// the select and an ascending `order` that cannot tie: rows that arrive meanwhile can only make one show up twice.
+async function all(table, query, size = 1000) {
+  const out = new Map();
+  for (let page = 0; page < 200; page++) {
+    const rows = await select(table, { ...query, limit: String(size), offset: String(page * size) });
+    rows.forEach(r => out.set(r.id, r));
+    if (rows.length < size) return [...out.values()];
+  }
+  throw new DbError(500, `${table}: too many rows`);
+}
 const insert = (table, row) => rest('POST', table, { body: row, prefer: 'return=representation' }).then(r => r || []);
 const update = (table, query, patch) => rest('PATCH', table, { query, body: patch, prefer: 'return=representation' }).then(r => r || []);
 // Insert unless the primary key exists already (used for the profile fallback).
@@ -50,4 +61,4 @@ const upsert = (table, keys, row) =>
 // Call a Postgres function (see supabase/schema.sql). Resolves to whatever the function returns.
 const rpc = (fn, args) => rest('POST', `rpc/${fn}`, { body: args || {} });
 
-module.exports = { DbError, isUuid, configured, select, insert, update, insertIgnore, upsert, rpc };
+module.exports = { DbError, isUuid, configured, select, all, insert, update, insertIgnore, upsert, rpc };

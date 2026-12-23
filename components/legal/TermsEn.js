@@ -24,6 +24,7 @@ export default function TermsEn() {
 
       <h2>4. Order and price</h2>
       <p>The price you see in the summary before paying is the price you pay, in euros. The calculator gives an indication; the price of the order is recalculated by our system at the time of payment. The order is concluded when the payment goes through; the service starts after we have assigned a booster or a coach.</p>
+      <p>A streamer’s link, or their name typed when you order, gives the discount shown on the page on every order placed in the following 30 days. If you use more than one, the last one counts; two discounts do not add up, and nobody gets a discount with their own link. When you order we ask how you found us: please answer truthfully. The streamer is paid by us for the orders they send, so their link is advertising. We may switch a link off at any time, with no effect on orders already paid for.</p>
 
       <h2>5. Payment</h2>
       <p>You pay by card, Apple Pay or Google Pay on Stripe’s page or, when available, with PayPal. The amount is charged <b>right away</b>. If we do not find a booster or a coach for your order, we refund it in full. We neither see nor store your card details.</p>

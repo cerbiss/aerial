@@ -1,5 +1,6 @@
 // /api/account — the signed-in user's own page.
-//   GET   → { user, orders, assigned? }   their orders; boosters also get the orders assigned to them
+//   GET   → { user, orders, assigned?, link? }   their orders; boosters also get the orders assigned to them, and
+//           streamers their link with what it earned
 //           each order carries `chat` (it can be opened) and `unread` (messages not seen yet)
 //   PATCH { display_name?, epic_name? }   update their profile
 //   POST  { action, order_id, reason? }   → { ok, status }
@@ -9,6 +10,7 @@ const { send, readJson, siteUrl } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const O = require('./_lib/orders.js');
 const C = require('./_lib/chat.js');
+const partners = require('./_lib/partners.js');
 const db = require('./_lib/db.js');
 const { sameOrigin } = require('./_lib/http.js');
 
@@ -54,9 +56,9 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       await O.settle();
       const me = who.profile, works = me.role === 'booster' || me.role === 'admin';
-      const [mine, given] = await Promise.all([O.listMine(me.id), works ? O.listAssigned(me.id) : []]);
+      const [mine, given, link] = await Promise.all([O.listMine(me.id), works ? O.listAssigned(me.id) : [], partners.mine(me)]);
       const [orders, assigned] = await C.decorate(me, mine, given);
-      return send(res, 200, { user: A.publicUser(me), orders, ...(works ? { assigned } : {}) });
+      return send(res, 200, { user: A.publicUser(me), orders, ...(works ? { assigned } : {}), ...(link ? { link } : {}) });
     }
     if (!sameOrigin(req)) return send(res, 403, { error: 'Richiesta non valida.' });
     let b;

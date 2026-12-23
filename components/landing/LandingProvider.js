@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import PR from '../../lib/pricing.js';
 import { msg, rankName } from '../../lib/i18n.js';
+import { getSession } from '../../lib/session.js';
 import { useLang } from '../LangProvider.js';
 
 // The state the home page shares: the calculator's choices, the quote they produce (the calculator, the
@@ -14,14 +15,15 @@ export const EXTRA_KEYS = ['duo', 'prio', 'stream'];
 const MAX = RANKS.length - 1;
 const START = { from: 10, to: 14, pl: 1, duo: false, prio: false, stream: false, goal: null };
 
-// `l` is what useLang() returns: the texts and the number format of the page's language
-export function quoteOf(s, l) {
+// `l` is what useLang() returns: the texts and the number format of the page's language. `deal` is the discount of the
+// streamer link the visitor came from ({ name, pct }), or null.
+export function quoteOf(s, l, deal = null) {
   const { t } = l;
   const money = v => l.euro(v, v >= 100);              // cents under 100 €, whole euros from there up
   const a = s.from, b = s.to, pl = PLAYLISTS[s.pl];
   const extras = EXTRA_KEYS.filter(k => s[k]);
-  const { full, cents, levels, bundle, hours } = PR.boost({ from: a, to: b, playlist: pl, extras });
-  const final = cents / 100;
+  const { full, cents: list, levels, bundle, hours } = PR.boost({ from: a, to: b, playlist: pl, extras });
+  const cents = deal ? PR.off(list, deal.pct) : list, final = cents / 100;
   const ends = { a: rankName(t, RANKS[a].label), b: rankName(t, RANKS[b].label) };
   const route = RANKS[b].label[0] === 'A' ? t('Da {a} ad {b}', ends) : t('Da {a} a {b}', ends);   // "ad Argento", "a Platino I"
   // boosters play about 10 hours a day; priority finishes ~25% sooner
@@ -32,11 +34,21 @@ export function quoteOf(s, l) {
     route, pl, final, full, bundle, levels, price: money(final),
     eta: levels > 1 ? t('{n} livelli, circa {when}', { n: levels, when }) : t('1 livello, circa {when}', { when }),
     label: `Boost ${route[0].toLowerCase()}${route.slice(1)}, ${pl}`,
-    was: bundle ? money(full) : '',
-    save: bundle ? t('Risparmi {price}. Gli ordini da {n} livelli in su hanno il {off}% di sconto.', { price: money(full - final), n: BUNDLE.from, off: BUNDLE.off * 100 })
-      : levels === BUNDLE.from - 1 ? t('Aggiungi un livello e tutto l’ordine ha il {off}% di sconto.', { off: BUNDLE.off * 100 }) : '',
-    order: { kind: 'boost', from: a, to: b, playlist: pl, extras },
+    was: bundle || deal ? money(full) : '',
+    nudge: !bundle && levels === BUNDLE.from - 1,
+    save: bundle && deal ? t('Risparmi {price}: {off}% perché sono almeno {n} livelli, più il {pct}% di {name}.', { price: money(full - final), n: BUNDLE.from, off: BUNDLE.off * 100, ...deal })
+      : bundle ? t('Risparmi {price}. Gli ordini da {n} livelli in su hanno il {off}% di sconto.', { price: money(full - final), n: BUNDLE.from, off: BUNDLE.off * 100 })
+      : levels === BUNDLE.from - 1 ? t('Aggiungi un livello e tutto l’ordine ha il {off}% di sconto.', { off: BUNDLE.off * 100 })
+      : deal ? t('Risparmi {price} con il {pct}% di {name}.', { price: money(full - final), ...deal }) : '',
+    checkout: { list, money: c => money(c / 100), order: { kind: 'boost', from: a, to: b, playlist: pl, extras } },
   };
+}
+
+// A coaching plan: whole euros, as on the cards, unless the discount leaves some cents.
+export function planOf(plan, l, deal = null) {
+  const list = PR.toCents(PR.COACHING[plan].eur), cents = deal ? PR.off(list, deal.pct) : list;
+  const money = c => l.euro(c / 100, c % 100 === 0);
+  return { cents, money, price: money(cents), was: deal ? money(list) : '', checkout: { list, money, order: { kind: 'coaching', plan } } };
 }
 
 // keeps "to" above "from": the end the visitor is not moving gives way
@@ -55,7 +67,10 @@ export default function LandingProvider({ children }) {
   const l = useLang();
   const [s, setS] = useState(START);
   const [pending, setPending] = useState(null);            // the order the checkout dialog is open for
-  const quote = useMemo(() => quoteOf(s, l), [s, l]);
+  const [link, setLink] = useState(null);                  // the streamer link the visitor came from
+  const deal = link && !link.own ? link : null;            // …and its discount: none on one's own link
+  const quote = useMemo(() => quoteOf(s, l, deal), [s, l, deal]);
+  useEffect(() => { let live = true; getSession().then(a => { if (live) setLink(a.deal); }); return () => { live = false; }; }, []);
 
   // the scene listens for 'calc' to give the car a little rev when the visitor changes the price
   const change = useCallback((fn, moved) => { setS(p => fix(fn(p), moved)); dispatchEvent(new CustomEvent('calc')); }, []);
@@ -83,11 +98,12 @@ export default function LandingProvider({ children }) {
   }, [s, hydrated]);
 
   const value = useMemo(() => ({
-    s, quote, actions, pending,
+    s, quote, actions, pending, link, deal,
     openCheckout: p => setPending(p),
     closeCheckout: () => setPending(null),
-    orderQuote: () => setPending({ order: quote.order, label: quote.label, price: quote.price }),
-  }), [s, quote, actions, pending]);
+    // what the dialog needs: the order, its price before any discount, and how to write a price
+    orderQuote: () => setPending({ ...quote.checkout, label: quote.label }),
+  }), [s, quote, actions, pending, link, deal]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

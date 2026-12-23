@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import P from '../../lib/pricing.js';
 import { getSession } from '../../lib/session.js';
 import { useLang } from '../LangProvider.js';
 import Swap from '../Swap.js';
+import FoundUs, { useFoundUs } from './FoundUs.js';
 import { useLanding } from './LandingProvider.js';
 
 // where the visitor last pressed: the dialog grows out of the button that opened it
@@ -13,13 +15,16 @@ if (typeof window !== 'undefined') addEventListener('pointerdown', e => { presse
 // numbers shown here are only a preview. With accounts switched on, a visitor who is not signed in sees the
 // sign-in gate instead of the form (and the quote stays saved while they sign in).
 export default function Checkout() {
-  const { pending, closeCheckout } = useLanding();
+  const { pending, closeCheckout, deal: linkDeal } = useLanding();
   const { lang, t, href } = useLang();
   const back = encodeURIComponent(href('/#price'));
   const shown = useRef(null);                                // the last order, still readable while the dialog closes
   if (pending) shown.current = pending;
   const dialog = useRef(null), emailRef = useRef(null), epicRef = useRef(null), loginRef = useRef(null);
   const [auth, setAuth] = useState({ enabled: false, user: null, paypal: false });
+  const { list = 0, money = String, label = '' } = shown.current || {};
+  const found = useFoundUs(linkDeal);
+  const cents = found.deal ? P.off(list, found.deal.pct) : list, price = money(cents);
   const [email, setEmail] = useState('');
   const [epic, setEpic] = useState('');
   const [method, setMethod] = useState('stripe');
@@ -54,6 +59,8 @@ export default function Checkout() {
     return () => { live = false; };
   }, [pending]);
 
+  useEffect(() => { setErr(''); }, [found.how, found.who, found.viaLink]);   // the answer changed: what was missing may not be any more
+
   const close = () => { const d = dialog.current; if (d && d.open) d.close(); else closeCheckout(); };
   const locked = auth.enabled && !auth.user;
 
@@ -66,10 +73,12 @@ export default function Checkout() {
       : !waiver ? [null, t('Conferma di voler iniziare subito e di sapere che il diritto di recesso termina a servizio completato.')] : null;
     if (miss) { setErr(miss[1]); miss[0] && miss[0].current.focus(); return; }
     setBusy(true); setErr('');
+    const told = auth.enabled ? await found.answer() : {};      // without accounts there is no order to write it on
+    if (told.miss) { setErr(told.miss[1]); setBusy(false); told.miss[0].current && told.miss[0].current.focus(); return; }
     try {
       const r = await fetch('/api/checkout', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'aerial' },
-        body: JSON.stringify({ order: pending.order, email: em, epic: ep, method: auth.paypal ? method : 'stripe', consent: true, lang }),
+        body: JSON.stringify({ order: pending.order, email: em, epic: ep, method: auth.paypal ? method : 'stripe', consent: true, lang, from: told.from, shown_cents: cents }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.status === 401 && auth.enabled) { setAuth(a => ({ ...a, user: null })); setBusy(false); return; }   // the session ended while the form was open
@@ -83,13 +92,13 @@ export default function Checkout() {
     }
   }
 
-  const { price = '', label = '' } = shown.current || {};
   return (
     <dialog className="checkout" id="checkout" ref={dialog} aria-labelledby="coTitle" data-lenis-prevent
       onClose={closeCheckout} onClick={e => { if (e.target === e.currentTarget) close(); }}>
       <form id="coForm" noValidate onSubmit={submit} className={locked ? 'locked' : undefined}>
         <div className="co-head"><h2 id="coTitle">{t('Conferma l’ordine')}</h2><button type="button" className="co-x" id="coClose" aria-label={t('Chiudi')} onClick={close}>×</button></div>
-        <div className="co-sum"><p className="co-item" id="coItem">{label}</p><p className="co-price" id="coPrice">{price}</p></div>
+        <div className="co-sum"><p className="co-item" id="coItem">{label}</p><p className="co-price" id="coPrice">{price}</p>
+          {found.deal ? <p className="co-deal">{t('Con lo sconto del {pct}% di {name}', found.deal)} <s>{money(list)}</s></p> : null}</div>
         <div className="co-gate" id="coGate">
           <p>{t.rich('<b>Per ordinare serve un account.</b> Così segui l’ordine, vedi quando un booster lo prende in carico e ritrovi tutto quando torni.', { b: (s, k) => <b key={k}>{s}</b> })}</p>
           <a className="btn btn-blue btn-lg" id="coLogin" ref={loginRef} href={`${href('/accedi')}?next=${back}`}>{t('Accedi')}</a>
@@ -106,6 +115,7 @@ export default function Checkout() {
             autoComplete="nickname" enterKeyHint="go" spellCheck="false" autoCapitalize="none" required minLength={3} maxLength={32} placeholder={t('Il nome che vedi in gioco…')} />
           <small>{t('Solo il nome visibile. Qui non ti chiediamo mai la password.')}</small>
         </label>
+        {auth.enabled ? <FoundUs f={found} /> : null}
         {auth.paypal ? (
           <fieldset className="co-pay">
             <legend>{t('Come paghi')}</legend>

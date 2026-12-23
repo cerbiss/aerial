@@ -225,7 +225,7 @@ test('the booster list holds active boosters and admins, never customers or susp
 
 // ---------------- checkout with an account ----------------
 const order = { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [] };
-const checkoutBody = (extra = {}) => ({ order, email: 'someone-else@example.com', epic: 'Player One', method: 'stripe', consent: true, ...extra });
+const checkoutBody = (extra = {}) => ({ order, email: 'someone-else@example.com', epic: 'Player One', method: 'stripe', consent: true, from: { how: 'other' }, ...extra });
 
 test('checkout needs a signed-in user and the CSRF header', async () => {
   const w = world();
@@ -680,7 +680,7 @@ test('profile edits are validated and can only touch name and Epic name', async 
 test('without Supabase configured the site keeps working: account endpoints say so, checkout stays a guest checkout', async () => {
   for (const k of ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY']) delete process.env[k];
   const me = await call(auth);
-  assert.deepEqual(me.json, { enabled: false, user: null, paypal: true });
+  assert.deepEqual(me.json, { enabled: false, user: null, paypal: true, deal: null });
   assert.equal((await call(admin, { url: '/api/admin?view=orders' })).status, 503);
   global.fetch = async () => res(200, { id: 'cs_g', url: 'https://checkout.stripe.com/c/pay/cs_g' });
   const r = await call(checkout, { method: 'POST', body: checkoutBody({ email: 'guest@example.com' }), csrf: false });

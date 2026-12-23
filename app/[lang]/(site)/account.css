@@ -163,6 +163,27 @@ button,.btn{transition:transform .12s ease;touch-action:manipulation}
 .refund-part{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px}
 .order .acts:empty{display:none}
 
+/* a streamer link: its address, what it earned, and the orders behind the sums */
+.linkbox{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--studio)}
+.linkbox span{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere;user-select:all}
+.card>h2+.msg{margin-top:12px}
+.linkhint{margin:10px 0 0}
+.sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin:14px 0}
+.sums div{padding:10px 12px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line)}
+.sums dt{font-size:.8rem;color:var(--graphite)}
+.sums dd{margin:2px 0 0;font-weight:800;font-size:1.1rem;font-variation-settings:"wdth" 110;font-variant-numeric:tabular-nums;white-space:nowrap}
+.card h3{margin:20px 0 8px}
+.ledger{list-style:none;margin:0;padding:0;font-size:.92rem}
+.order .ledger{margin-top:12px}
+.ledger li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line-2)}
+.ledger li>:last-child{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.ledger small{display:block;color:var(--graphite);font-size:.8rem}
+.ledger .linklike{display:block;margin-left:auto}
+.ledger .undone b{text-decoration:line-through;color:var(--graphite)}
+.toolbar>p{flex:1;min-width:220px;margin:0;align-self:center}
+.newlink{margin-bottom:12px}
+.newlink .refund{margin:0;padding:0;background:none}
+
 /* the chat inside an order: it opens under the order it belongs to */
 .order .acts:has(+.chat){margin-bottom:0}
 :is(.prog,.confirm,.confirm-early,.prog+p)+.acts{margin-top:14px}

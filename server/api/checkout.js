@@ -10,6 +10,7 @@ const { sameOrigin } = require('./_lib/http.js');
 const O = require('./_lib/orders.js');
 const db = require('./_lib/db.js');
 const limit = require('./_lib/limit.js');
+const partners = require('./_lib/partners.js');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { error: 'Metodo non consentito.' }); }
@@ -24,9 +25,9 @@ module.exports = async (req, res) => {
     if (limit.refuse(res, send, await limit.check('checkout', who.profile.id, 12, 3600), 'Hai aperto troppi pagamenti in poco tempo: riprova tra un po’.')) return;
   }
 
-  let order;
+  let order, body;
   try {
-    const body = await readJson(req);
+    body = await readJson(req);
     const input = body && typeof body === 'object' ? { ...body } : null;
     if (input && who) input.email = who.user.email;   // the email is the account's, whatever the browser says
     order = buildOrder(input);
@@ -35,6 +36,16 @@ module.exports = async (req, res) => {
   }
 
   if (order.method === 'paypal' && !paypalReady()) return send(res, 400, { error: 'PayPal non è disponibile per ora: scegli la carta.' });
+
+  if (who) {
+    try { await partners.applyTo(order, req, who.profile, body.from); } catch (e) {
+      if (e instanceof O.OrderOpError) return send(res, e.status, { error: e.message });
+      console.error('[checkout] link', e);
+      return send(res, 503, { error: 'Non riesco a verificare lo sconto in questo momento. Riprova tra poco.' });
+    }
+  }
+  // Never charge more than the page said: a discount can run out, or a price change, while the form is open.
+  if (Number.isInteger(body.shown_cents) && order.cents > body.shown_cents) return send(res, 409, { error: 'Il prezzo è cambiato mentre ordinavi: ricarica la pagina.' });
 
   let row = null;
   if (who) {

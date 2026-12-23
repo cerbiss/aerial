@@ -46,7 +46,7 @@ export default {
   // Every page exists once per language under app/[lang]. Italian keeps the addresses it always had (/, /accedi…),
   // English is /en, /en/accedi…; /it/… is only the internal name, so it sends visitors to the real address.
   async rewrites() {
-    return { beforeFiles: [{ source: '/', destination: '/it' }, { source: `/:page(${PAGES})`, destination: '/it/:page' }] };
+    return { beforeFiles: [{ source: '/', destination: '/it' }, { source: `/:page(${PAGES})`, destination: '/it/:page' }, { source: '/r/:slug', destination: '/it/r/:slug' }] };
   },
   async redirects() {
     return [{ source: '/it', destination: '/', permanent: true }, { source: `/it/:page(${PAGES})`, destination: '/:page', permanent: true }];

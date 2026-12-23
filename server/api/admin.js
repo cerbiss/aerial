@@ -4,31 +4,43 @@
 //   GET  ?view=users&role=&q=…         every account
 //   GET  ?view=boosters                accounts that can be picked as booster
 //   GET  ?view=history&order_id=…      what happened to one order
+//   GET  ?view=partners                streamer links, with what each earned and was paid (see _lib/partners.js)
 //   POST { action: 'assign', order_id, booster_id }   pick (or change) the booster
 //   POST { action: 'start' | 'deliver' | 'complete', order_id }   the steps, on behalf of the booster or the customer
 //   POST { action: 'refund', order_id, amount_cents }   give back all or part of what was paid
 //   POST { action: 'cancel', order_id }               only before the payment
+//   POST { action: 'attach', order_id, partner_id }   the streamer who sent this customer, when the order does not say
 //   POST { action: 'set_role', user_id, role }        customer | booster | admin
 //   POST { action: 'set_banned', user_id, banned }    suspend or reinstate an account
+//   POST { action: 'partner_create', slug, name, email?, brought_by?, discount_pct, share_pct, finder_pct }
+//   POST { action: 'partner_update', partner_id, … }  the same fields, except the address
+//   POST { action: 'partner_active', partner_id, active }   switch a link off or on again
+//   POST { action: 'partner_pay', partner_id, cents, paid_cents } note a payment already sent (paid_cents: what the page
+//          showed as already paid, so a repeated request is not counted twice); 'partner_unpay', payout_id takes it back
 const { send, readJson, siteUrl } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const O = require('./_lib/orders.js');
 const C = require('./_lib/chat.js');
+const partners = require('./_lib/partners.js');
 const { sameOrigin } = require('./_lib/http.js');
 
 async function read(req, res, who) {
   const q = new URL(req.url || '/', 'http://x').searchParams;
   switch (q.get('view')) {
     case 'orders': {
-      await O.settle();
+      await Promise.all([O.settle(), partners.forget()]);
       const statuses = String(q.get('status') || '').split(',').filter(Boolean);
-      const [found, counts] = await Promise.all([O.listAdmin({ statuses, q: q.get('q') }), O.counts()]);
+      const [found, counts, links] = await Promise.all([O.listAdmin({ statuses, q: q.get('q') }), O.counts(), partners.names()]);
       const [orders] = await C.decorate(who.profile, found);
-      return send(res, 200, { orders, counts });
+      return send(res, 200, { orders, counts, links });
     }
     case 'users': return send(res, 200, { users: await O.listUsers({ q: q.get('q'), role: q.get('role') }) });
     case 'boosters': return send(res, 200, { boosters: await O.listBoosters() });
     case 'history': return send(res, 200, { events: await O.history(q.get('order_id')) });
+    case 'partners': {
+      await O.settle();   // an order that has just closed by itself counts as earned
+      return send(res, 200, { partners: await partners.list() });
+    }
     default: return send(res, 400, { error: 'Vista non valida.' });
   }
 }
@@ -47,6 +59,12 @@ async function act(req, res, who) {
     case 'complete': await O.complete(b.order_id, me); break;
     case 'set_role': await O.setRole(me, b.user_id, b.role); break;
     case 'set_banned': await O.setBanned(me, b.user_id, b.banned === true); break;
+    case 'attach': await partners.attach(b, me); break;
+    case 'partner_create': await partners.create(b, me); break;
+    case 'partner_update': await partners.update(b, me); break;
+    case 'partner_active': await partners.setActive(b, me); break;
+    case 'partner_pay': await partners.pay(b, me); break;
+    case 'partner_unpay': await partners.undoPayout(b, me); break;
     default: return send(res, 400, { error: 'Azione non valida.' });
   }
   return send(res, 200, { ok: true });

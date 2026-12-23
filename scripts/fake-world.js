@@ -53,6 +53,18 @@ function installFake(port = Number(process.env.PORT) || 3111) {
   fake.addOrder({ user_id: sara, ...boost('Oro I', 'Platino I', '2v2'), epic: 'sara.flies', amount_cents: 560, status: 'completed', booster_id: zen, stripe_payment_intent: 'pi_dev_3', created_at: days(6), delivered_at: days(4.5), completed_at: days(4) });
   fake.addOrder({ user_id: luca, ...boost('Platino III', 'Campione I', '1v1'), epic: 'LucaRL', amount_cents: 2200, refunded_cents: 880, status: 'completed', booster_id: ace, stripe_payment_intent: 'pi_dev_6', created_at: days(9), completed_at: days(7), refunded_at: days(7) });
 
+  // two streamers: Raged has his own link and brought Nova in; one order finished, one on the way, one old payment
+  const ragedUser = fake.addUser({ email: 'raged@aerial.test', password: PASSWORD, name: 'Raged' });
+  const nova = fake.addUser({ email: 'nova@aerial.test', password: PASSWORD, name: 'Nova' });
+  const raged = fake.addPartner({ slug: 'raged', name: 'Raged', user_id: ragedUser, share_pct: 20, created_at: days(20) });
+  const novaLink = fake.addPartner({ slug: 'nova', name: 'Nova', user_id: nova, brought_by: raged.id, created_at: days(15) });
+  const fromLink = (p, o) => ({ user_id: sara, kind: 'coaching', title: 'Coaching: cinque sessioni', details: { plan: 'five' }, epic: 'sara.flies', amount_cents: 8075, discount_cents: 425, partner_id: p.id, partner_pct: p.share_pct,
+    ...(p.brought_by ? { finder_id: p.brought_by, finder_pct: p.finder_pct } : {}), booster_id: ace, ...o });
+  fake.addOrder(fromLink(raged, { status: 'completed', stripe_payment_intent: 'pi_dev_7', created_at: days(14), completed_at: days(5) }));
+  fake.addOrder(fromLink(novaLink, { status: 'completed', stripe_payment_intent: 'pi_dev_8', created_at: days(12), completed_at: days(3) }));
+  fake.addOrder(fromLink(novaLink, { user_id: luca, epic: 'LucaRL', status: 'active', stripe_payment_intent: 'pi_dev_9', created_at: days(2) }));
+  fake.tables.partner_payouts.push({ id: ++fake.seq.partner_payouts, partner_id: raged.id, n: 1, cents: 1000, undoes: null, actor_id: null, created_at: days(4) });
+
   // a little chat history, with something unread for Luca
   fake.addMessage(coaching.id, luca, 'Ciao! Io di solito gioco la sera, dopo le 20.', days(0.9));
   fake.addMessage(coaching.id, ace, 'Perfetto, anche io. Ti va giovedì alle 21 per la prima sessione?', days(0.8));
@@ -61,7 +73,7 @@ function installFake(port = Number(process.env.PORT) || 3111) {
   fake.addMessage(climb.id, zen, 'Inizio adesso.', days(0.1));
   fake.addMessage(done.id, zen, 'Obiettivo raggiunto! Controlla e fammi sapere.', days(0.4));
 
-  console.log(`[fake] Supabase, Stripe and PayPal are simulated. Accounts (password ${PASSWORD}): admin@aerial.test (admin) · ace@ / zen@ (booster) · luca@ / sara@ (customer), all @aerial.test`);
+  console.log(`[fake] Supabase, Stripe and PayPal are simulated. Accounts (password ${PASSWORD}): admin@aerial.test (admin) · ace@ / zen@ (booster) · luca@ / sara@ (customer) · raged@ / nova@ (streamers, links /r/raged and /r/nova), all @aerial.test`);
   return fake;
 }
 

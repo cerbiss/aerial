@@ -1,11 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useLang } from '@/components/LangProvider.js';
+import { centsOf } from '@/lib/client.js';
 import { rankName } from '@/lib/i18n.js';
 import P from '@/lib/pricing.js';
-
-// "12,50", "12.5" or "12" → cents; NaN for anything else
-const toCents = text => (/^\d{1,5}([.,]\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text.trim().replace(',', '.')) * 100) : NaN);
 
 // The admin gives money back: all of it, or the part that was not delivered. For a boost the part is worked out
 // from the rank that was reached (the same shares the price was made of) and can be corrected by hand.
@@ -24,7 +22,7 @@ export default function RefundPanel({ o, busy, run, onClose }) {
     const cents = label ? P.refundFor(o.details, label, o.amount_cents) : null;
     if (cents) setText((Math.min(cents, left) / 100).toFixed(2).replace('.', lang === 'it' ? ',' : '.'));
   };
-  const cents = part ? toCents(text) : left;
+  const cents = part ? centsOf(text) : left;
   const valid = Number.isInteger(cents) && cents > 0 && cents <= left;
   const all = valid && cents === left;
 
