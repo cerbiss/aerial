@@ -2,6 +2,7 @@
 // any account: `npm run dev:fake` (or `npm run build && npm run start:fake`) → http://127.0.0.1:3111
 // Loaded by instrumentation.js only when AERIAL_FAKE=1. Everything resets when the server stops. NOT for production.
 const { FakeSupabase, res: reply } = require('../tests/fake-supabase.js');
+const { stripeSays } = require('../tests/stripe-says.js');
 
 const PASSWORD = 'dev-password-123';   // for the seeded local accounts below, nothing else
 
@@ -15,6 +16,8 @@ function installFake(port = Number(process.env.PORT) || 3111) {
   let sessions = 0;
   const paypal = {};   // order id → the amount it was opened for
   fake.other = async (url, init = {}) => {
+    const no = stripeSays(url, init);
+    if (no) return reply(400, { error: { message: no } });
     if (url.endsWith('/v1/checkout/sessions')) {
       const id = `cs_dev_${++sessions}`, order = fake.order(new URLSearchParams(String(init.body)).get('metadata[order_id]'));
       // what the webhook does on the real site, a moment later

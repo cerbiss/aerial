@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const P = require('../lib/pricing.js');
 const { buildOrder, OrderError } = require('../server/api/_lib/order.js');
+const { stripeSays } = require('./stripe-says.js');
 
 const ok = { email: 'player@example.com', epic: 'Player One', consent: true, method: 'stripe' };
 const boost = (o = {}) => ({ ...ok, order: { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [], ...o } });
@@ -75,6 +76,15 @@ function mockRes() {
 }
 const req = (body, extra = {}) => ({ method: 'POST', headers: { host: 'aerial.test' }, body, ...extra });
 
+test('the fake Stripe refuses what the real one refuses: a dropped parameter, a made-up one, a call without a version', () => {
+  const call = (body, version = require('./stripe-params.json').version) => stripeSays('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { 'Stripe-Version': version }, body: new URLSearchParams(body) });
+  assert.equal(call({ mode: 'payment', 'allowed_payment_method_types[0]': 'card' }), null);
+  assert.match(call({ mode: 'payment', 'payment_method_types[0]': 'card' }), /payment_method_types/);
+  assert.match(call({ 'payment_intent_data[nope]': 'x' }), /payment_intent_data\[nope\]/);
+  assert.match(stripeSays('https://api.stripe.com/v1/refunds', { method: 'POST', headers: {}, body: new URLSearchParams({ amount: '1' }) }), /version/i);
+  assert.equal(stripeSays('https://discord.test/hook', { method: 'POST', body: '{}' }), null);
+});
+
 test('checkout → Stripe session that takes the server-side amount at once, cards only', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_x';
   const calls = [];
@@ -87,7 +97,8 @@ test('checkout → Stripe session that takes the server-side amount at once, car
   assert.equal(calls[0].url, 'https://api.stripe.com/v1/checkout/sessions');
   assert.equal(form.get('line_items[0][price_data][unit_amount]'), '1440');   // the client's "price" is ignored
   assert.equal(form.get('payment_intent_data[capture_method]'), null);
-  assert.equal(form.get('payment_method_types[0]'), 'card'); assert.equal(form.get('payment_method_types[1]'), null);
+  assert.equal(form.get('allowed_payment_method_types[0]'), 'card'); assert.equal(form.get('allowed_payment_method_types[1]'), null);
+  assert.equal(stripeSays(calls[0].url, calls[0].init), null);                    // every field is one the real Stripe takes
   assert.equal(form.get('customer_email'), 'player@example.com');
 });
 

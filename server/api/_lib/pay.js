@@ -29,9 +29,18 @@ function siteUrl(req) {
 }
 
 // ---------- Stripe ----------
-async function stripeCheckout(order, site, orderId) {
+// The version of Stripe's API this code is written for. Without it Stripe uses the account's own, and a parameter it
+// has dropped since (as happened with payment_method_types) stops every payment. Before raising it, compare the fields
+// used here with github.com/stripe/openapi and refresh tests/stripe-params.json.
+const STRIPE_VERSION = '2026-09-30.endive';
+const stripeHeaders = () => {
   const key = env('STRIPE_SECRET_KEY');
   if (!key) throw new Error('Stripe non è configurato.');
+  return { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' };
+};
+
+async function stripeCheckout(order, site, orderId) {
+  const headers = stripeHeaders();
   const form = new URLSearchParams({
     mode: 'payment',
     locale: order.lang,
@@ -42,8 +51,8 @@ async function stripeCheckout(order, site, orderId) {
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(order.cents),
     'line_items[0][price_data][product_data][name]': order.shownName,
-    // Cards only (Apple Pay and Google Pay come with them): methods that confirm days later would need other webhooks.
-    'payment_method_types[0]': 'card',
+    // Cards only: methods that confirm days later would need other webhooks.
+    'allowed_payment_method_types[0]': 'card',
     'payment_intent_data[description]': order.shownName,   // may be printed on Stripe's receipt
     'payment_intent_data[metadata][epic]': order.epic,
     'metadata[epic]': order.epic,
@@ -55,9 +64,7 @@ async function stripeCheckout(order, site, orderId) {
     form.set('payment_intent_data[metadata][order_id]', orderId);
   }
   const r = await timedFetch('https://api.stripe.com/v1/checkout/sessions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form,
+    method: 'POST', headers, body: form,
   });
   const d = await r.json();
   if (!r.ok || !d.url) throw new Error(`Stripe: ${(d.error && d.error.message) || r.status}`);
@@ -65,11 +72,6 @@ async function stripeCheckout(order, site, orderId) {
 }
 
 const PI = /^pi_[A-Za-z0-9_]+$/;
-const stripeHeaders = () => {
-  const key = env('STRIPE_SECRET_KEY');
-  if (!key) throw new Error('Stripe non è configurato.');
-  return { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' };
-};
 
 // Gives money back on a payment. `key` names this refund: asking twice with the same key refunds once. Stripe
 // forgets keys after a day or so, so a repeated request (`again`) first looks for the refund among those made.
