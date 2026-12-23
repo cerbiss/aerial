@@ -111,9 +111,9 @@ test('an admin who is also the booster of the order writes as the booster', asyn
 });
 
 // ---------------- when it is open ----------------
-test('open while the order is alive; closed before payment and after a cancellation, but still readable', async () => {
+test('open while the order is alive; closed before payment, after a refund or a cancellation, but still readable', async () => {
   const w = world();
-  for (const [status, open] of [['pending', false], ['authorized', true], ['assigned', true], ['capturing', true], ['active', true], ['canceled', false]]) {
+  for (const [status, open] of [['pending', false], ['paid', true], ['assigned', true], ['active', true], ['delivered', true], ['refunded', false], ['canceled', false]]) {
     w.order.status = status;
     const r = await w.read(w.customer);
     assert.equal(r.status, 200, status); assert.equal(r.json.can_write, open, status);

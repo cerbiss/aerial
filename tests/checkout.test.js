@@ -55,13 +55,27 @@ test('rejects tampered or bad input', () => {
   for (const b of bad) assert.throws(() => buildOrder(b), OrderError, JSON.stringify(b));
 });
 
+test('refundFor: the levels not reached, as their share of the price paid', () => {
+  const d = { from: 'Platino II', to: 'Diamante III' };                    // steps 2.4 + 4 + 4 + 4
+  assert.equal(P.refundFor(d, 'Platino II', 1440), 1440);                   // nothing done: everything back
+  assert.equal(P.refundFor(d, 'Diamante I', 1440), 800);
+  assert.equal(P.refundFor(d, 'Diamante III', 1440), 0);
+  assert.equal(P.refundFor(d, 'Diamante I', 2232), 1240);                   // with extras (+55%): the same share of what was paid
+  const long = P.boost({ from: 0, to: 21, playlist: '2v2' }).cents;         // with the 10% discount
+  const parts = P.RANKS.slice(0, 22).map(r => P.refundFor({ from: 'Bronzo I', to: 'Leggenda Supersonica' }, r.label, long));
+  assert.equal(parts[0], long); assert.equal(parts[21], 0);
+  for (let i = 1; i < parts.length; i++) assert.ok(parts[i] < parts[i - 1] && Number.isInteger(parts[i]));
+  for (const bad of [[d, 'Platino I'], [d, 'Campione I'], [d, 'Legno IV'], [{ plan: 'five' }, 'Oro I'], [null, 'Oro I'], [{ from: 'Oro I', to: 'Oro I' }, 'Oro I']]) assert.equal(P.refundFor(...bad, 1000), null);
+  assert.equal(P.refundFor(d, 'Diamante I', undefined), null);
+});
+
 // ---------- handlers, with fetch mocked ----------
 function mockRes() {
   return { statusCode: 0, headers: {}, body: '', setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(b = '') { this.body = b; } };
 }
 const req = (body, extra = {}) => ({ method: 'POST', headers: { host: 'aerial.test' }, body, ...extra });
 
-test('checkout → Stripe session with a manual-capture hold for the server-side amount', async () => {
+test('checkout → Stripe session that takes the server-side amount at once, cards only', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_x';
   const calls = [];
   global.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/x' }) }; };
@@ -72,11 +86,12 @@ test('checkout → Stripe session with a manual-capture hold for the server-side
   const form = new URLSearchParams(calls[0].init.body.toString());
   assert.equal(calls[0].url, 'https://api.stripe.com/v1/checkout/sessions');
   assert.equal(form.get('line_items[0][price_data][unit_amount]'), '1440');   // the client's "price" is ignored
-  assert.equal(form.get('payment_intent_data[capture_method]'), 'manual');
+  assert.equal(form.get('payment_intent_data[capture_method]'), null);
+  assert.equal(form.get('payment_method_types[0]'), 'card'); assert.equal(form.get('payment_method_types[1]'), null);
   assert.equal(form.get('customer_email'), 'player@example.com');
 });
 
-test('checkout → PayPal order with intent AUTHORIZE', async () => {
+test('checkout → PayPal order that takes the payment; without the PayPal keys it is refused with a readable message', async () => {
   process.env.PAYPAL_CLIENT_ID = 'id'; process.env.PAYPAL_CLIENT_SECRET = 'secret'; delete process.env.PAYPAL_ENV;
   const calls = [];
   global.fetch = async (url, init) => {
@@ -88,9 +103,17 @@ test('checkout → PayPal order with intent AUTHORIZE', async () => {
   await require('../server/api/checkout.js')(req({ ...boost(), method: 'paypal' }), res);
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(calls[1].init.body);
-  assert.equal(body.intent, 'AUTHORIZE');
+  assert.equal(body.intent, 'CAPTURE');
   assert.equal(body.purchase_units[0].amount.value, '14.40');
   assert.match(calls[1].url, /api-m\.sandbox\.paypal\.com/);
+
+  const keep = process.env.PAYPAL_CLIENT_SECRET; delete process.env.PAYPAL_CLIENT_SECRET;
+  try {
+    const no = mockRes(), before = calls.length;
+    await require('../server/api/checkout.js')(req({ ...boost(), method: 'paypal' }), no);
+    assert.equal(no.statusCode, 400); assert.match(JSON.parse(no.body).error, /PayPal non è disponibile/);
+    assert.equal(calls.length, before);
+  } finally { process.env.PAYPAL_CLIENT_SECRET = keep; }
 });
 
 test('checkout answers 400 with a readable message on bad input, 405 on GET', async () => {

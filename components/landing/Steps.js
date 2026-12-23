@@ -8,7 +8,7 @@ const STEPS = [
   [msg('Scegli l’obiettivo'), msg('Ranghi, playlist ed extra. Il prezzo si aggiorna mentre scegli.')],
   [msg('Ti assegniamo un booster'), msg('Un booster della tua regione prende l’ordine.')],
   [msg('Segui l’ordine'), msg('Nel tuo account vedi a che punto è e scrivi al booster in chat.')],
-  [msg('Gioca al nuovo rango'), msg('Chiudiamo l’ordine quando arrivi all’obiettivo. Cambia la password e torna in coda.')],
+  [msg('Gioca al nuovo rango'), msg('Confermi che è tutto a posto e l’ordine si chiude. Cambia la password e torna in coda.')],
 ];
 
 // The four steps light up one after the other while the pinned section scrolls. It writes to the

@@ -21,13 +21,14 @@ export default function TermsIt() {
       <p>Non garantiamo un risultato di gioco: i tempi indicati sono stime e il rango dipende anche da cose che non controlliamo (server, squadre avversarie, modifiche al gioco).</p>
 
       <h2>4. Ordine e prezzo</h2>
-      <p>Il prezzo che vedi nel riepilogo prima di pagare è quello che paghi, in euro. Il calcolatore dà un’indicazione; il prezzo dell’ordine viene ricalcolato dal nostro sistema al momento del pagamento. L’ordine è concluso quando il pagamento viene autorizzato; il servizio parte quando un booster o un coach lo accetta.</p>
+      <p>Il prezzo che vedi nel riepilogo prima di pagare è quello che paghi, in euro. Il calcolatore dà un’indicazione; il prezzo dell’ordine viene ricalcolato dal nostro sistema al momento del pagamento. L’ordine è concluso quando il pagamento va a buon fine; il servizio parte dopo che abbiamo assegnato un booster o un coach.</p>
 
       <h2>5. Pagamento</h2>
-      <p>Paghi con carta, Apple Pay, Google Pay o PayPal, sulle pagine di Stripe o PayPal. All’inizio l’importo viene solo <b>bloccato</b> (autorizzato) sul tuo metodo di pagamento. Lo addebitiamo quando un booster o un coach accetta l’ordine. Se nessuno lo accetta, il blocco viene annullato e non paghi nulla. Non vediamo e non conserviamo i dati della tua carta.</p>
+      <p>Paghi con carta, Apple Pay o Google Pay sulla pagina di Stripe oppure, quando è disponibile, con PayPal. L’importo viene addebitato <b>subito</b>. Se non troviamo un booster o un coach per il tuo ordine, te lo rimborsiamo per intero. Non vediamo e non conserviamo i dati della tua carta.</p>
 
-      <h2>6. Rimborsi</h2>
-      <p>Se non raggiungiamo l’obiettivo dell’ordine, ti rimborsiamo il prezzo di ogni livello non consegnato, con lo stesso metodo di pagamento che hai usato. Per chiedere un rimborso o segnalare un problema scrivi a <Contact /> indicando il numero dell’ordine. Questo non limita i diritti che la legge ti riconosce in ogni caso.</p>
+      <h2>6. Conferma e rimborsi</h2>
+      <p>Quando il booster o il coach ha finito, lo vedi nel tuo account: puoi confermare oppure scrivere che cosa manca, e l’ordine si riapre. Se non rispondi entro 3 giorni l’ordine si chiude da solo. La chiusura non toglie nessuno dei tuoi diritti: puoi scriverci anche dopo.</p>
+      <p>Se non raggiungiamo l’obiettivo dell’ordine, ti rimborsiamo il prezzo di ogni livello non consegnato, con lo stesso metodo di pagamento che hai usato. Dal momento in cui lo avviamo, la banca lo accredita di solito in 5-10 giorni lavorativi. Per chiedere un rimborso o segnalare un problema scrivi a <Contact /> indicando il numero dell’ordine. Questo non limita i diritti che la legge ti riconosce in ogni caso.</p>
 
       <h2>7. Diritto di recesso</h2>
       <p>Se sei un consumatore, hai in generale 14 giorni dalla conclusione del contratto per recedere senza spiegare il motivo (artt. 52 e seguenti del Codice del consumo).</p>

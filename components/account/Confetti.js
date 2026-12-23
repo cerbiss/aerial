@@ -10,7 +10,7 @@ export default function Confetti() {
   useEffect(() => {
     const query = new URLSearchParams(location.search);
     const order = query.get('ordine') || query.get('pagamento');
-    if (!order || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!order || query.has('attesa') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     try {
       if (sessionStorage.getItem('aerial-thanked') === order) return;
       sessionStorage.setItem('aerial-thanked', order);

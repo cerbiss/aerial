@@ -12,19 +12,19 @@ export function Badge({ status, labels = STATUS_CUSTOMER }) {
 
 // How far a customer's order has come: four bars that fill up, in the colours of the rank ladder on the home page.
 const STAGES = {
-  boost: [msg('Pagamento bloccato'), msg('Booster assegnato'), msg('In corso'), msg('Completato')],
-  coaching: [msg('Pagamento bloccato'), msg('Coach assegnato'), msg('In corso'), msg('Completato')],
+  boost: [msg('Pagato'), msg('Booster assegnato'), msg('In corso'), msg('Completato')],
+  coaching: [msg('Pagato'), msg('Coach assegnato'), msg('In corso'), msg('Completato')],
 };
-const REACHED = { authorized: 1, assigned: 2, capturing: 2, active: 3, completed: 4 };
+const REACHED = { paid: 1, assigned: 2, active: 3, delivered: 3, completed: 4 };
 const NEXT = {
   boost: {
-    authorized: msg('Stiamo cercando il booster giusto. Non ti è stato ancora addebitato nulla.'),
-    assigned: msg('Il tuo booster è pronto: appena parte, l’importo bloccato viene addebitato.'),
+    paid: msg('Stiamo cercando il booster giusto. Se non lo troviamo, ti rimborsiamo tutto.'),
+    assigned: msg('Il tuo booster è pronto: scrivigli in chat quando può iniziare.'),
     active: msg('Il booster è al lavoro sul tuo ordine.'),
   },
   coaching: {
-    authorized: msg('Stiamo cercando il coach giusto. Non ti è stato ancora addebitato nulla.'),
-    assigned: msg('Il tuo coach è pronto: accordatevi in chat sull’orario. L’importo bloccato viene addebitato quando si parte.'),
+    paid: msg('Stiamo cercando il coach giusto. Se non lo troviamo, ti rimborsiamo tutto.'),
+    assigned: msg('Il tuo coach è pronto: accordatevi in chat sull’orario.'),
     active: msg('Il coach ti segue: in chat fissate gli orari delle sessioni.'),
   },
 };
@@ -32,7 +32,7 @@ export function Progress({ status, kind = 'boost' }) {
   const { t } = useLang();
   const n = REACHED[status];
   if (!n) return null;
-  const next = NEXT[kind][status === 'capturing' ? 'assigned' : status];
+  const next = NEXT[kind][status];
   return (
     <div className="prog">
       <ol aria-label={t('Avanzamento dell’ordine')}>

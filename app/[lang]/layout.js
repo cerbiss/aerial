@@ -15,7 +15,7 @@ export async function generateMetadata({ params }) {
   const { lang } = await params;
   const t = getT(lang);
   const title = t('Aerial — Boost e coaching per Rocket League');
-  const description = t('Boost di rango, partite in duo e coaching con giocatori Gran Campione e Leggenda Supersonica. Paghi solo quando un booster accetta.');
+  const description = t('Boost di rango, partite in duo e coaching con giocatori Gran Campione e Leggenda Supersonica. Quello che non consegniamo te lo rimborsiamo.');
   return {
     metadataBase: new URL(SITE),
     title: { default: title, template: '%s — Aerial' },

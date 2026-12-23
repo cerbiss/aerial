@@ -125,7 +125,7 @@ export default function Calculator() {
         <button className="btn btn-blue btn-lg" type="submit">{t('Ordina il boost')}</button>
       </div>
       <p className={`save${!quote.bundle && quote.save ? ' nudge' : ''}`} id="save" aria-live="polite">{quote.save}</p>
-      <p className="assure">{t('Paghi solo quando un booster accetta. Quello che non viene consegnato ti viene rimborsato.')}</p>
+      <p className="assure">{t('Se non troviamo un booster ti rimborsiamo tutto. Se ci fermiamo prima dell’obiettivo, i livelli che mancano.')}</p>
     </form>
   );
 }

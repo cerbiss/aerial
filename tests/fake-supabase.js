@@ -10,6 +10,25 @@ const SECRET = 'sb_secret_test';
 
 const res = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data, text: async () => JSON.stringify(data) });
 
+// What orders_guard refuses in the real database (supabase/schema.sql), so a test cannot pass on a step that would fail there.
+const STEPS = {
+  pending: ['paid', 'canceled'], paid: ['assigned', 'completed', 'refunded'], assigned: ['active', 'completed', 'refunded'],
+  active: ['delivered', 'assigned', 'completed', 'refunded'], delivered: ['active', 'completed', 'refunded'], completed: ['refunded'],
+};
+const OLD_STEPS = { pending: ['paid', 'authorized', 'canceled'], authorized: ['assigned', 'canceled'], assigned: ['capturing', 'canceled'], capturing: ['active', 'assigned'], active: ['completed'] };
+function guard(was, will) {
+  if (['user_id', 'amount_cents', 'currency', 'method', 'kind'].some(k => will[k] !== was[k])) return 'never change';
+  if (was.paid_at && will.paid_at !== was.paid_at) return 'the moment of payment never changes';
+  if (will.refunded_cents < was.refunded_cents || will.refunded_cents > will.amount_cents) return 'the refunded amount only grows';
+  if (!will.paid_at && (['paid', 'delivered', 'refunded'].includes(will.status) || will.refunded_cents > 0)) return `${will.status} needs a payment`;
+  if (will.status === 'refunded' && will.refunded_cents !== will.amount_cents) return 'refunded means that the whole amount went back';
+  if (will.refund_pending_cents != null && !(will.refund_pending_cents >= 1 && will.refund_pending_cents <= will.amount_cents - will.refunded_cents)) return 'violates check constraint';
+  if (will.status !== was.status && !((was.paid_at ? STEPS : OLD_STEPS)[was.status] || []).includes(will.status)) return `an order cannot go from ${was.status} to ${will.status}`;
+  return null;
+}
+const REFUND_COLUMNS = ['paid_at', 'delivered_at', 'refunded_cents', 'refund_pending_cents', 'refunded_at', 'paypal_capture_id'];
+const NO_REFUND = { refunded_cents: 0, refund_pending_cents: null, refunded_at: null, paid_at: null, delivered_at: null, paypal_capture_id: null };
+
 class FakeSupabase {
   constructor({ confirmEmails = true } = {}) {
     this.confirmEmails = confirmEmails;
@@ -22,6 +41,7 @@ class FakeSupabase {
     this.limits = new Map();     // rate_limit_hit counters: key → { count, reset }
     this.refuseForwarded = false; // true: Supabase refuses calls that carry sb-forwarded-for (switch off / wrong key)
     this.rpcMissing = false;     // true: the shared limiter is "not installed" (the site falls back to memory)
+    this.oldOrders = false;      // true: the orders table has not got the refund columns yet
     this.mail = [];              // recover / signup emails "sent"
     this.authCalls = [];         // every call to /auth/v1: { path, apikey, forwardedFor, bearer }
     this.calls = [];             // every non-Supabase request: { url, init }
@@ -48,10 +68,11 @@ class FakeSupabase {
   addOrder(o) {
     const row = {
       id: crypto.randomUUID(), number: ++this.seq.orders, kind: 'boost', title: 'Boost di prova', details: {}, amount_cents: 1440, currency: 'eur',
-      method: 'stripe', epic: 'Player One', status: 'authorized', booster_id: null, stripe_session_id: null, stripe_payment_intent: 'pi_test_1',
-      paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null, canceled_at: null,
+      method: 'stripe', epic: 'Player One', status: 'paid', booster_id: null, stripe_session_id: null, stripe_payment_intent: 'pi_test_1',
+      paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND,
       created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...o,
     };
+    if (!('paid_at' in o) && !['pending', 'canceled'].includes(row.status)) row.paid_at = row.created_at;
     this.tables.orders.push(row);
     return row;
   }
@@ -150,6 +171,8 @@ class FakeSupabase {
       if (op === 'eq') { if (cell !== val) return false; }
       else if (op === 'in') { if (!val.slice(1, -1).split(',').includes(cell)) return false; }
       else if (op === 'gt') { if (row[col] === null || row[col] === undefined || !(Number(cell) > Number(val))) return false; }
+      else if (op === 'lt') { if (row[col] == null || !(Date.parse(cell) < Date.parse(val))) return false; }   // used on timestamps
+      else if (op === 'is') { if (val !== 'null') throw new Error(`fake supabase: is.${val}`); if (row[col] != null) return false; }
       else throw new Error(`fake supabase: unsupported filter ${col}=${spec}`);
     }
     return true;
@@ -177,6 +200,11 @@ class FakeSupabase {
     const select = u.searchParams.get('select');
     const out = list => res(prefer.includes('return=representation') ? 201 : 204, prefer.includes('return=representation') ? list.map(r => this.project(r, select)) : null);
 
+    if (table === 'orders' && this.oldOrders) {
+      const sent = [...Object.keys(init.body ? JSON.parse(init.body) : {}), ...u.searchParams.keys()].find(k => REFUND_COLUMNS.includes(k));
+      if (sent) return res(400, { code: 'PGRST204', message: `Could not find the '${sent}' column of 'orders' in the schema cache` });
+    }
+
     if (method === 'GET') {
       let list = rows.filter(r => this.match(r, params));
       const order = u.searchParams.get('order');
@@ -203,8 +231,7 @@ class FakeSupabase {
           if (!this.profile(raw.user_id)) return res(409, { message: 'violates foreign key constraint' });
           if (!(raw.amount_cents >= 50)) return res(400, { message: 'violates check constraint' });
           row = { id: crypto.randomUUID(), number: ++this.seq.orders, details: {}, currency: 'eur', status: 'pending', booster_id: null, stripe_session_id: null,
-            stripe_payment_intent: null, paypal_order_id: null, paypal_authorization_id: null, authorized_at: null, captured_at: null, completed_at: null,
-            canceled_at: null, created_at: now, updated_at: now, ...raw };
+            stripe_payment_intent: null, paypal_order_id: null, completed_at: null, canceled_at: null, ...NO_REFUND, created_at: now, updated_at: now, ...raw };
         } else if (table === 'order_messages') {
           if (!this.order(raw.order_id)) return res(409, { message: 'violates foreign key constraint' });
           if (!raw.body || [...raw.body].length > 1000) return res(400, { message: 'violates check constraint' });
@@ -220,6 +247,8 @@ class FakeSupabase {
     if (method === 'PATCH') {
       const hit = rows.filter(r => this.match(r, params));
       const patch = JSON.parse(init.body);
+      const no = table === 'orders' && hit.map(r => guard(r, { ...r, ...patch })).find(Boolean);
+      if (no) return res(400, { code: 'P0001', message: `orders: ${no}` });
       hit.forEach(r => Object.assign(r, patch, table === 'orders' ? { updated_at: new Date().toISOString() } : {}));
       return out(hit);
     }

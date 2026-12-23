@@ -5,7 +5,7 @@ const db = require('./db.js');
 
 const MAX = 1000;                   // characters in a message (the database checks it too)
 const PAGE = 200;                   // messages returned at most
-const OPEN = ['authorized', 'assigned', 'capturing', 'active'];
+const OPEN = ['paid', 'assigned', 'active', 'delivered'];
 const AFTER_DONE_MS = 14 * 864e5;   // a completed order can still be discussed for two weeks
 
 const eq = v => `eq.${v}`;

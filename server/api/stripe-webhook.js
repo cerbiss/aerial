@@ -1,7 +1,7 @@
 // POST /api/stripe-webhook — Stripe calls this when a Checkout session completes.
 // The signature is checked against STRIPE_WEBHOOK_SECRET before anything is trusted.
 const crypto = require('crypto');
-const { readRaw, notify, send, siteUrl } = require('./_lib/pay.js');
+const { readRaw, notify, send, siteUrl, euros } = require('./_lib/pay.js');
 const db = require('./_lib/db.js');
 const orders = require('./_lib/orders.js');
 
@@ -32,23 +32,28 @@ module.exports = async (req, res) => {
   const event = JSON.parse(raw);
   if (event.type === 'checkout.session.completed') {
     const s = event.data.object, md = s.metadata || {};
-    // The hold is confirmed: the order on the customer's account moves to "authorized" (waiting for a booster).
+    const paid = s.payment_status === 'paid', total = Number.isInteger(s.amount_total) ? s.amount_total : null;
+    const got = `${total === null ? '?' : euros(total)} ${String(s.currency || '').toUpperCase()}`;
     let row = null, tracked = false;
     if (db.configured() && db.isUuid(md.order_id)) {
       tracked = true;
       try {
-        // Only the amount we priced counts as the hold for this order: the order moves on when Stripe's total
-        // equals the order's, in the same currency. Anything else stays "pending" and is flagged below.
-        const sameCurrency = !s.currency || String(s.currency).toLowerCase() === 'eur';
-        if (sameCurrency && Number.isInteger(s.amount_total)) {
-          row = await orders.markAuthorized({ id: `eq.${md.order_id}`, amount_cents: `eq.${s.amount_total}` },
+        // The order moves to "paid" only when the money is in and is exactly the amount we priced, in euros.
+        // Anything else changes nothing and is flagged below.
+        if (paid && total !== null && String(s.currency).toLowerCase() === 'eur') {
+          row = await orders.markPaid({ id: `eq.${md.order_id}`, amount_cents: `eq.${total}` },
             { stripe_session_id: s.id, stripe_payment_intent: s.payment_intent || null });
         }
         if (!row) {
           const [o] = await db.select('orders', { id: `eq.${md.order_id}`, select: 'id,number,status,amount_cents', limit: '1' });
-          if (o && o.status === 'pending') {   // not a retry (a retry finds it already authorized): the totals disagree
-            console.error('[CRITICAL] Stripe session does not match its order', { order: o.id, expected: o.amount_cents, got: s.amount_total, currency: s.currency, session: s.id });
-            await notify(`⚠️ ORDINE #${o.number}: il pagamento Stripe (${s.id}) non corrisponde all'ordine (atteso ${(o.amount_cents / 100).toFixed(2)} €, ricevuto ${Number.isInteger(s.amount_total) ? (s.amount_total / 100).toFixed(2) : '?'} ${String(s.currency || '').toUpperCase()}). Controllalo su Stripe prima di assegnarlo.`);
+          const wrong = !o ? 'non risulta nel database'                       // a retry finds the order already moved on: nothing wrong
+            : o.status === 'canceled' && paid ? 'era stato annullato: rimborsalo da Stripe'
+              : o.status !== 'pending' ? ''
+                : !paid ? 'il pagamento non è ancora confermato: non assegnarlo'
+                  : `il pagamento non corrisponde all'ordine (atteso ${euros(o.amount_cents)} €)`;
+          if (wrong) {
+            console.error('[CRITICAL] Stripe session does not settle its order', { order: md.order_id, status: o && o.status, expected: o && o.amount_cents, got: s.amount_total, currency: s.currency, payment_status: s.payment_status, session: s.id });
+            await notify(`⚠️ ORDINE ${o ? `#${o.number}` : md.order_id}: ${wrong}. Ricevuto ${got} su Stripe (${s.id}): controllalo lì.`);
           }
         }
       } catch (e) {
@@ -56,8 +61,8 @@ module.exports = async (req, res) => {
         return send(res, 500, { error: 'order update failed' });   // Stripe retries a failed webhook for days
       }
     }
-    if (!tracked || row) {   // a retried webhook (row already moved on) is not announced twice
-      await notify(`Nuovo ordine${row ? ` #${row.number}` : ''} (Stripe, da assegnare): ${md.order || '?'} · ${(s.amount_total / 100).toFixed(2)} € · ${md.epic || ''} | ${s.customer_email || (s.customer_details || {}).email || ''} · ${s.id}${row ? ` → ${siteUrl(req)}/admin` : ''}`);
+    if (row || (!tracked && paid)) {   // a retried webhook (row already moved on) is not announced twice
+      await notify(`Nuovo ordine${row ? ` #${row.number}` : ''} pagato con Stripe, da assegnare: ${md.order || '?'} · ${got} · ${md.epic || ''} | ${s.customer_email || (s.customer_details || {}).email || ''} · ${s.id}${row ? ` → ${siteUrl(req)}/admin` : ''}`);
     }
   }
   return send(res, 200, { received: true });

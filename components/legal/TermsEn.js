@@ -23,13 +23,14 @@ export default function TermsEn() {
       <p>We do not guarantee an in-game result: the times shown are estimates, and your rank also depends on things we do not control (servers, opposing teams, changes to the game).</p>
 
       <h2>4. Order and price</h2>
-      <p>The price you see in the summary before paying is the price you pay, in euros. The calculator gives an indication; the price of the order is recalculated by our system at the time of payment. The order is concluded when the payment is authorised; the service starts when a booster or a coach accepts it.</p>
+      <p>The price you see in the summary before paying is the price you pay, in euros. The calculator gives an indication; the price of the order is recalculated by our system at the time of payment. The order is concluded when the payment goes through; the service starts after we have assigned a booster or a coach.</p>
 
       <h2>5. Payment</h2>
-      <p>You pay by card, Apple Pay, Google Pay or PayPal, on the pages of Stripe or PayPal. At first the amount is only <b>held</b> (authorised) on your payment method. We charge it when a booster or a coach accepts the order. If nobody accepts it, the hold is cancelled and you pay nothing. We neither see nor store your card details.</p>
+      <p>You pay by card, Apple Pay or Google Pay on Stripe’s page or, when available, with PayPal. The amount is charged <b>right away</b>. If we do not find a booster or a coach for your order, we refund it in full. We neither see nor store your card details.</p>
 
-      <h2>6. Refunds</h2>
-      <p>If we do not reach the goal of the order, we refund the price of every level not delivered, to the same payment method you used. To ask for a refund or report a problem, write to <Mail /> with the order number. This does not limit the rights the law gives you in any case.</p>
+      <h2>6. Confirmation and refunds</h2>
+      <p>When the booster or coach has finished, you see it in your account: you can confirm, or write what is missing and the order is reopened. If you do not reply within 3 days the order closes by itself. Closing it takes away none of your rights: you can write to us afterwards too.</p>
+      <p>If we do not reach the goal of the order, we refund the price of every level not delivered, to the same payment method you used. Once we start it, your bank usually credits it within 5-10 working days. To ask for a refund or report a problem, write to <Mail /> with the order number. This does not limit the rights the law gives you in any case.</p>
 
       <h2>7. Right of withdrawal</h2>
       <p>If you are a consumer, you generally have 14 days from the conclusion of the contract to withdraw without giving a reason (Articles 52 and following of the Italian Consumer Code).</p>

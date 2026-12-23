@@ -1,8 +1,9 @@
 // /api/auth — sign up, sign in, sign out and password recovery.
-//   GET                                   → { enabled, user }  (user is null when nobody is signed in)
+//   GET                                   → { enabled, user, paypal }  (user is null when nobody is signed in;
+//                                           paypal says whether it can be offered as a payment method)
 //   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
 // Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
-const { send, readJson, siteUrl } = require('./_lib/pay.js');
+const { send, readJson, siteUrl, paypalReady } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
 const db = require('./_lib/db.js');
 const limit = require('./_lib/limit.js');
@@ -27,13 +28,14 @@ function authError(res, e, fallback) {
 }
 
 async function me(req, res) {
-  if (!db.configured()) return send(res, 200, { enabled: false, user: null });
+  const paypal = paypalReady();
+  if (!db.configured()) return send(res, 200, { enabled: false, user: null, paypal });
   try {
     const who = await A.resolve(req, res);
-    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null });
+    return send(res, 200, { enabled: true, user: who && !who.profile.banned ? A.publicUser(who.profile) : null, paypal });
   } catch (e) {
     console.error('[auth]', e);
-    return send(res, 200, { enabled: true, user: null, unavailable: true });
+    return send(res, 200, { enabled: true, user: null, unavailable: true, paypal });
   }
 }
 

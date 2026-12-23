@@ -1,9 +1,13 @@
-// Orders and users: the rules the admin panel acts through. All database access goes through here.
+// Orders and users: the rules the account pages and the admin panel act through. All database access goes through here.
 //
-// An order moves   pending → authorized → assigned → (capturing) → active → completed,
-// and can be canceled from pending, authorized or assigned. Every step is a conditional update
-// ("only if the status is still X"), so two admins clicking at once, or a retried webhook, cannot
-// push an order through the same step twice. Money moves only in `capture` and `cancel`.
+// An order moves   pending → paid → assigned → active → delivered → completed.
+//   pending    the payment page was opened          paid       the money is in, nobody works on it yet
+//   assigned   an admin picked the booster          active     the booster has started
+//   delivered  the booster says it is done; the customer confirms, or sends it back to active, or says nothing
+//              for three days and it closes by itself
+// From `paid` on, an admin can give the money back: all of it (refunded) or a part (completed). A pending order
+// can be canceled. Every step is a conditional update ("only if the status is still X"), so two people clicking
+// at once, or a retried webhook, cannot push an order through the same step twice.
 
 const db = require('./db.js');
 const pay = require('./pay.js');
@@ -12,13 +16,20 @@ class OrderOpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-const STATUSES = ['pending', 'authorized', 'assigned', 'capturing', 'active', 'completed', 'canceled'];
+const STATUSES = ['pending', 'paid', 'assigned', 'active', 'delivered', 'completed', 'refunded', 'canceled'];
+const OPEN = ['paid', 'assigned', 'active', 'delivered'];   // paid for and not closed yet
+const AUTO_CLOSE_MS = 3 * 864e5;                            // a delivered order nobody answers closes after three days
+const REFUND_STALE_MS = 2 * 60 * 1000;                      // no request lives this long: a refund still marked as running has died
 const ROLES = ['customer', 'booster', 'admin'];
 const WORKERS = ['booster', 'admin'];   // roles an order can be assigned to
 const now = () => new Date().toISOString();
 const eq = v => `eq.${v}`;
 const inList = list => `in.(${list.join(',')})`;
 const need = (cond, status, message) => { if (!cond) throw new OrderOpError(status, message); };
+// Somebody moved the order between looking at it and acting on it.
+const unchanged = cond => need(cond, 409, 'L’ordine è cambiato: ricarica la pagina.');
+// Orders from before customers paid upfront have no `paid_at`: their money was held and charged another way.
+const paidHere = cond => need(cond, 409, 'Questo ordine è stato pagato con il vecchio sistema: gestiscilo da Stripe o PayPal.');
 
 async function event(orderId, actorId, type, data = {}) {
   try { await db.insert('order_events', { order_id: orderId, actor_id: actorId || null, type, data }); }
@@ -44,6 +55,7 @@ async function create(profile, o) {
   const [row] = await db.insert('orders', {
     user_id: profile.id, kind: o.kind, title: o.name, details: o.details || {},
     amount_cents: o.cents, method: o.method, epic: o.epic,
+    refunded_cents: 0,   // written on purpose: on a database without the refund columns this fails, before anybody pays
   });
   await event(row.id, profile.id, 'created', { method: o.method, amount_cents: o.cents });
   return row;
@@ -59,11 +71,64 @@ async function abandon(id) {
   await db.update('orders', { id: eq(id), status: eq('pending') }, { status: 'canceled', canceled_at: now() });
 }
 
-// The provider confirmed the hold. Returns the row only on the first time (webhooks are retried).
-async function markAuthorized(match, patch) {
-  const [row] = await db.update('orders', { ...match, status: eq('pending') }, { status: 'authorized', authorized_at: now(), ...patch });
-  if (row) await event(row.id, null, 'authorized', {});
+// The provider has the money. Returns the row only on the first time (webhooks are retried).
+async function markPaid(match, patch) {
+  const [row] = await db.update('orders', { ...match, status: eq('pending') }, { status: 'paid', paid_at: now(), ...patch });
+  if (row) await event(row.id, null, 'paid', {});
   return row || null;
+}
+
+// ---------- the work: the booster, the customer, or an admin on their behalf ----------
+// One step, taken only from the statuses in `from`; everybody else finds the order already moved.
+async function step(o, from, patch) {
+  unchanged(from.includes(o.status));
+  const [row] = await db.update('orders', { id: eq(o.id), status: inList(from) }, patch);
+  unchanged(row);
+  return row;
+}
+
+// The order as this person's own work (`booster`) or own purchase (`customer`); not theirs is the same as not there.
+async function own(orderId, me, side) {
+  const [o] = db.isUuid(orderId) ? await db.select('orders', { id: eq(orderId), select: '*', limit: '1' }) : [];
+  const theirs = o && (side === 'booster' ? o.booster_id === me.id && WORKERS.includes(me.role) : o.user_id === me.id && o.status !== 'pending');
+  need(theirs, 404, 'Ordine non trovato.');
+  return o;
+}
+
+async function start(o, actor) {
+  paidHere(o.status !== 'assigned' || o.paid_at);
+  const row = await step(o, ['assigned'], { status: 'active' });
+  await event(o.id, actor.id, 'started', {});
+  return row;
+}
+
+async function deliver(o, actor) {
+  paidHere(o.status !== 'active' || o.paid_at);
+  const row = await step(o, ['active'], { status: 'delivered', delivered_at: now() });
+  await event(o.id, actor.id, 'delivered', {});
+  return row;
+}
+
+async function confirm(o, actor) {
+  const row = await step(o, ['active', 'delivered'], { status: 'completed', completed_at: now() });
+  await event(o.id, actor.id, 'completed', { by: 'customer' });
+  return row;
+}
+
+async function reopen(o, actor, reason) {
+  const row = await step(o, ['delivered'], { status: 'active', delivered_at: null });
+  await event(o.id, actor.id, 'reopened', { reason });
+  return row;
+}
+
+// Closes what the customer has not answered for three days. Runs when orders are listed, so no timer is needed;
+// if it fails the order simply stays "delivered" until the next time.
+async function settle() {
+  try {
+    const before = new Date(Date.now() - AUTO_CLOSE_MS).toISOString();
+    const rows = await db.update('orders', { status: eq('delivered'), delivered_at: `lt.${before}` }, { status: 'completed', completed_at: now() });
+    for (const o of rows) await event(o.id, null, 'completed', { by: 'auto' });
+  } catch (e) { console.error('[orders] settle', e.message); }
 }
 
 // ---------- admin actions ----------
@@ -71,69 +136,98 @@ async function assign(orderId, boosterId, actor) {
   need(db.isUuid(orderId) && db.isUuid(boosterId), 400, 'Scegli un ordine e un booster.');
   const [b] = await db.select('profiles', { id: eq(boosterId), select: 'id,role,banned,display_name', limit: '1' });
   need(b && WORKERS.includes(b.role) && !b.banned, 400, 'Scegli un booster valido.');
-  const [row] = await db.update('orders', { id: eq(orderId), status: inList(['authorized', 'assigned']) }, { booster_id: boosterId, status: 'assigned' });
-  need(row, 409, 'L’ordine non si può più assegnare: ricarica la pagina.');
-  await event(orderId, actor.id, 'assigned', { booster_id: boosterId, booster: b.display_name });
-  return row;
-}
-
-// Charge the held payment. Only an order with a booster can be charged ("pay only when a booster accepts").
-const STALE_CAPTURE_MS = 2 * 60 * 1000;
-
-async function capture(orderId, actor) {
   const o = await getOrder(orderId);
-  // "capturing" is the lock taken by whoever is charging right now. It is only taken over when it is
-  // stale (the function died mid-charge): the Stripe/PayPal idempotency key makes that retry safe.
-  const stale = o.status === 'capturing' && Date.now() - Date.parse(o.updated_at) > STALE_CAPTURE_MS;
-  need(o.status === 'assigned' || stale, 409,
-    o.status === 'active' || o.status === 'completed' ? 'Questo ordine è già stato incassato.'
-      : o.status === 'capturing' ? 'L’incasso è già in corso: attendi qualche secondo e ricarica.'
-        : 'L’ordine non è pronto per l’incasso.');
-  need(o.booster_id, 409, 'Prima assegna un booster.');
-  // Exactly one request can move the order out of this exact state; every other one gets no row back.
-  const [locked] = await db.update('orders', { id: eq(o.id), status: eq(o.status), updated_at: eq(o.updated_at) }, { status: 'capturing' });
-  need(locked, 409, 'L’ordine è cambiato: ricarica la pagina.');
-  try {
-    if (o.method === 'stripe') await pay.stripeCapture(o.stripe_payment_intent, o.id);
-    else await pay.paypalCapture(o.paypal_authorization_id, o.id);
-  } catch (e) {
-    await db.update('orders', { id: eq(o.id), status: eq('capturing') }, { status: 'assigned' });
-    await event(o.id, actor.id, 'capture_failed', { error: String(e.message).slice(0, 300) });
-    throw new OrderOpError(502, `Incasso non riuscito: ${e.message}`);
-  }
-  const [row] = await db.update('orders', { id: eq(o.id), status: eq('capturing') }, { status: 'active', captured_at: now() });
-  if (!row) console.error('[CRITICAL] payment captured but the order was not saved as active:', o.id);
-  await event(o.id, actor.id, 'captured', { amount_cents: o.amount_cents });
-  return row || { ...o, status: 'active' };
-}
-
-// Release the hold: the customer is not charged. Not possible once the money has been taken
-// (refund those from the Stripe or PayPal dashboard).
-async function cancel(orderId, actor) {
-  const o = await getOrder(orderId);
-  need(['pending', 'authorized', 'assigned'].includes(o.status), 409, 'Questo ordine non si può più annullare da qui: se è già stato incassato, rimborsalo da Stripe o PayPal.');
-  if (o.status !== 'pending') {
-    try {
-      if (o.method === 'stripe') await pay.stripeCancel(o.stripe_payment_intent);
-      else await pay.paypalVoid(o.paypal_authorization_id);
-    } catch (e) {
-      await event(o.id, actor.id, 'cancel_failed', { error: String(e.message).slice(0, 300) });
-      throw new OrderOpError(502, `Il blocco sulla carta non è stato rilasciato: ${e.message}`);
-    }
-  }
-  const [row] = await db.update('orders', { id: eq(o.id), status: inList(['pending', 'authorized', 'assigned']) }, { status: 'canceled', canceled_at: now() });
-  need(row, 409, 'L’ordine è cambiato: ricarica la pagina.');
-  await event(o.id, actor.id, 'canceled', { was: o.status });
+  need(OPEN.includes(o.status), 409, 'L’ordine non si può più assegnare: ricarica la pagina.');
+  if (o.booster_id === boosterId && o.status !== 'paid') return o;   // already theirs: nothing to change
+  // someone new has not started yet; work already delivered stays delivered
+  const [row] = await db.update('orders', { id: eq(o.id), status: eq(o.status) }, { booster_id: boosterId, status: o.status === 'delivered' ? 'delivered' : 'assigned' });
+  unchanged(row);
+  await event(o.id, actor.id, 'assigned', { booster_id: boosterId, booster: b.display_name });
   return row;
 }
 
 async function complete(orderId, actor) {
-  need(db.isUuid(orderId), 400, 'Ordine non valido.');
-  const [row] = await db.update('orders', { id: eq(orderId), status: eq('active') }, { status: 'completed', completed_at: now() });
-  need(row, 409, 'Si può completare solo un ordine già incassato.');
-  await event(orderId, actor.id, 'completed', {});
+  const o = await getOrder(orderId);
+  need(OPEN.includes(o.status), 409, 'Si può completare solo un ordine pagato e ancora aperto.');
+  paidHere(o.paid_at || o.status === 'active');
+  const row = await step(o, OPEN, { status: 'completed', completed_at: now() });
+  await event(o.id, actor.id, 'completed', { by: 'admin' });
   return row;
 }
+
+// Only before the payment. The payment page is closed first: an order that is gone must not be payable.
+async function cancel(orderId, actor) {
+  const o = await getOrder(orderId);
+  need(o.status === 'pending', 409, 'Si può annullare solo un ordine non pagato: per gli altri usa il rimborso.');
+  need(!o.paypal_capture_id, 409, 'PayPal sta ancora verificando il pagamento di questo ordine: controllalo su PayPal.');
+  if (o.stripe_session_id) {
+    let closed;
+    try { closed = await pay.stripeExpire(o.stripe_session_id); } catch (e) { throw new OrderOpError(502, `La pagina di pagamento non è stata chiusa: ${e.message}`); }
+    need(closed, 409, 'Il cliente ha appena pagato questo ordine: ricarica la pagina.');
+  }
+  const row = await step(o, ['pending'], { status: 'canceled', canceled_at: now() });
+  await event(o.id, actor.id, 'canceled', {});
+  return row;
+}
+
+// A refund that was asked for and whose end nobody saw (the server died, or the provider did not answer).
+const refundStale = o => o.refund_pending_cents != null && Date.now() - Date.parse(o.updated_at) > REFUND_STALE_MS;
+
+// Gives back `cents` of what the customer paid. The amount is reserved on the order first, so two admins at once,
+// or a double click, refund once. If the provider says no the reservation is lifted. If it does not answer, the
+// money may have moved: the reservation stays, and after two minutes the same amount can be asked for again with
+// the same key, which the provider recognises.
+async function refund(orderId, cents, actor) {
+  const o = await getOrder(orderId);
+  need(o.status !== 'refunded', 409, 'Questo ordine è già stato rimborsato.');
+  need([...OPEN, 'completed'].includes(o.status), 409, 'Si può rimborsare solo un ordine pagato.');
+  paidHere(o.paid_at);
+  const done = o.refunded_cents, left = o.amount_cents - done;
+  need(left > 0 && Number.isInteger(cents) && cents >= 1 && cents <= left, 400, 'L’importo del rimborso non è valido.');
+  const again = refundStale(o);
+  need(o.refund_pending_cents == null || again, 409, 'Un rimborso è già in corso: attendi due minuti e ricarica.');
+  need(!again || o.refund_pending_cents === cents, 409, 'C’è un rimborso rimasto a metà: riprova con lo stesso importo.');
+
+  // Every refund the provider refused gets a new key next time (it would repeat its "no" for the old one).
+  const refused = (await db.select('order_events', { order_id: eq(o.id), type: eq('refund_failed'), select: 'id', limit: '1000' })).length;
+  const key = `aerial-refund-${o.id}-${done}-${cents}-${refused}`;
+  const mine = { id: eq(o.id), refunded_cents: eq(done), refund_pending_cents: eq(cents) };
+  const [held] = await db.update('orders', again ? { ...mine, updated_at: eq(o.updated_at) }
+    : { id: eq(o.id), refunded_cents: eq(done), refund_pending_cents: 'is.null', status: inList([...OPEN, 'completed']) }, { refund_pending_cents: cents });
+  unchanged(held);
+
+  try {
+    if (o.method === 'stripe') await pay.stripeRefund(o.stripe_payment_intent, cents, { orderId: o.id, key, again });
+    else await pay.paypalRefund(o.paypal_capture_id, cents, { key });
+  } catch (e) {
+    // on a repeated request even "we could not ask" leaves the first one unexplained: only a clear no settles it
+    if (e.unsure || (again && !e.refused)) {
+      console.error('[CRITICAL] refund with an unknown outcome', { order: o.id, cents, key }, e.message);
+      throw new OrderOpError(502, 'Non sappiamo se il rimborso è partito. Tra due minuti riprova con lo stesso importo: non verrà fatto due volte.');
+    }
+    await db.update('orders', mine, { refund_pending_cents: null });
+    await event(o.id, actor.id, 'refund_failed', { error: String(e.message).slice(0, 300) });
+    throw new OrderOpError(502, `Rimborso non riuscito: ${e.message}`);
+  }
+
+  const all = done + cents === o.amount_cents, closes = !all && o.status !== 'completed';
+  const [row] = await db.update('orders', mine, {
+    refunded_cents: done + cents, refund_pending_cents: null, refunded_at: now(), status: all ? 'refunded' : 'completed', ...(closes ? { completed_at: now() } : {}),
+  });
+  if (!row) console.error('[CRITICAL] refund made but not saved on the order:', { order: o.id, cents, key });
+  await event(o.id, actor.id, 'refunded', { cents });
+  if (closes) await event(o.id, actor.id, 'completed', { by: 'refund' });
+  return row || { ...o, refunded_cents: done + cents };
+}
+
+// One line for the team (ORDER_WEBHOOK_URL). What the customer wrote stays on the site.
+const NEWS = {
+  delivered: o => `📦 Ordine #${o.number} consegnato: ora tocca al cliente confermare`,
+  reopened: o => `⚠️ Ordine #${o.number}: il cliente (${o.epic}) dice che non è finito, il motivo è in chat`,
+  completed: o => `✅ Ordine #${o.number}: il cliente (${o.epic}) ha confermato`,
+  refunded: (o, cents) => `💸 Ordine #${o.number}: rimborsati ${pay.euros(cents)} €`,
+};
+const tell = (what, o, site, extra) => pay.notify(`${NEWS[what](o, extra)} → ${site}/admin`);
 
 // ---------- people ----------
 async function setRole(actor, userId, role) {
@@ -167,6 +261,12 @@ async function peopleById(ids) {
   return people;
 }
 
+// When the booster said it was done, and when the order will close by itself if the customer says nothing.
+const closing = o => ({
+  delivered_at: o.delivered_at || null,
+  auto_close_at: o.status === 'delivered' && o.delivered_at ? new Date(Date.parse(o.delivered_at) + AUTO_CLOSE_MS).toISOString() : null,
+});
+
 const brief = p => (p ? { id: p.id, email: p.email, display_name: p.display_name } : null);
 
 async function listAdmin({ statuses, q }) {
@@ -177,7 +277,8 @@ async function listAdmin({ statuses, q }) {
   const people = await peopleById(orders.flatMap(o => [o.user_id, o.booster_id]));
   let out = orders.map(o => ({
     id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, amount_cents: o.amount_cents, method: o.method,
-    epic: o.epic, status: o.status, created_at: o.created_at, authorized_at: o.authorized_at, captured_at: o.captured_at,
+    epic: o.epic, status: o.status, created_at: o.created_at, paid_at: o.paid_at || null, ...closing(o),
+    refunded_cents: o.refunded_cents || 0, refund_pending_cents: o.refund_pending_cents ?? null, refund_retry: refundStale(o),
     booster_id: o.booster_id, customer: brief(people[o.user_id]), booster: brief(people[o.booster_id]),
   }));
   const needle = String(q || '').trim().toLowerCase();
@@ -220,8 +321,10 @@ async function history(orderId) {
 async function listMine(userId) {
   const orders = await db.select('orders', { user_id: eq(userId), select: '*', order: 'created_at.desc', limit: '100' });
   const people = await peopleById(orders.map(o => o.booster_id));
-  return orders.filter(o => o.status !== 'pending' || Date.now() - Date.parse(o.created_at) < 36e5).map(o => ({
-    id: o.id, number: o.number, kind: o.kind, title: o.title, amount_cents: o.amount_cents, status: o.status, created_at: o.created_at,
+  // a payment page left open is forgotten after an hour, unless PayPal is still checking the payment
+  return orders.filter(o => o.status !== 'pending' || o.paypal_capture_id || Date.now() - Date.parse(o.created_at) < 36e5).map(o => ({
+    id: o.id, number: o.number, kind: o.kind, title: o.title, amount_cents: o.amount_cents, refunded_cents: o.refunded_cents || 0, status: o.status, created_at: o.created_at,
+    ...closing(o),
     booster: people[o.booster_id] ? { display_name: people[o.booster_id].display_name } : null,
   }));
 }
@@ -229,13 +332,14 @@ async function listMine(userId) {
 // What a booster sees: the work, and the player's in-game name. Not the customer's email or the money.
 async function listAssigned(boosterId) {
   const orders = await db.select('orders', {
-    booster_id: eq(boosterId), status: inList(['assigned', 'capturing', 'active', 'completed']), select: '*', order: 'created_at.desc', limit: '100',
+    booster_id: eq(boosterId), status: inList(['assigned', 'active', 'delivered', 'completed', 'refunded']), select: '*', order: 'created_at.desc', limit: '100',
   });
-  return orders.map(o => ({ id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, epic: o.epic, status: o.status, created_at: o.created_at }));
+  return orders.map(o => ({ id: o.id, number: o.number, kind: o.kind, title: o.title, details: o.details, epic: o.epic, status: o.status, created_at: o.created_at, ...closing(o) }));
 }
 
 module.exports = {
   OrderOpError, STATUSES, ROLES,
-  create, attachProvider, abandon, markAuthorized, assign, capture, cancel, complete, setRole, setBanned,
+  create, attachProvider, abandon, markPaid, getOrder, own, start, deliver, confirm, reopen, settle, tell,
+  assign, complete, cancel, refund, setRole, setBanned,
   listAdmin, counts, listUsers, listBoosters, history, listMine, listAssigned,
 };

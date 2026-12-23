@@ -1,10 +1,10 @@
-// POST /api/checkout → { url } of the Stripe or PayPal page where the buyer approves the payment.
+// POST /api/checkout → { url } of the Stripe or PayPal page where the buyer pays.
 //
 // With accounts configured (SUPABASE_* set) only signed-in customers can order: the order is saved on
 // their account first, then handed to the provider, and the account's email is the one used.
 // Without them the site keeps working as a guest checkout, exactly as before accounts existed.
 const { buildOrder, OrderError } = require('./_lib/order.js');
-const { siteUrl, stripeCheckout, paypalCheckout, readJson, send } = require('./_lib/pay.js');
+const { siteUrl, stripeCheckout, paypalCheckout, paypalReady, readJson, send } = require('./_lib/pay.js');
 const { requireUser } = require('./_lib/auth.js');
 const { sameOrigin } = require('./_lib/http.js');
 const O = require('./_lib/orders.js');
@@ -33,6 +33,8 @@ module.exports = async (req, res) => {
   } catch (e) {
     return send(res, 400, { error: e instanceof OrderError ? e.message : 'Richiesta non valida.' });
   }
+
+  if (order.method === 'paypal' && !paypalReady()) return send(res, 400, { error: 'PayPal non è disponibile per ora: scegli la carta.' });
 
   let row = null;
   if (who) {

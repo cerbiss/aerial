@@ -3,15 +3,17 @@ import { useState } from 'react';
 import SiteHeader from '@/components/SiteHeader.js';
 import SiteFooter from '@/components/SiteFooter.js';
 import { toast } from '@/components/Toaster.js';
-import { api, ROLE_LABEL, STATUS_COACHING, STATUS_CUSTOMER, useSession } from '@/lib/client.js';
+import { api, ROLE_LABEL, STATUS_COACHING, STATUS_CUSTOMER, STATUS_WORK, useSession } from '@/lib/client.js';
 import { orderTitle } from '@/lib/i18n.js';
 import { useLang } from '@/components/LangProvider.js';
 import Swap from '@/components/Swap.js';
 import { Chat, ChatButton, useChat } from './Chat.js';
+import { BoosterSteps, CustomerSteps } from './OrderSteps.js';
 import { Badge, Empty, FieldSkeletons, FormError, LoadError, OrderSkeletons, Progress } from './ui.js';
 import { useFresh, useLoad } from './useLoad.js';
 
-function OrderRow({ o, withMoney, refresh }) {
+// `mine`: the customer's own order (with its price); otherwise work assigned to this booster or coach
+function OrderRow({ o, mine, refresh }) {
   const { t, money, when } = useLang();
   const chat = useChat(o.unread, refresh);
   const coaching = o.kind === 'coaching';
@@ -19,29 +21,34 @@ function OrderRow({ o, withMoney, refresh }) {
     <article className="order">
       <div className="row1">
         <div className="ttl"><span className="num">#{o.number}</span>{orderTitle(t, o.title)}</div>
-        {withMoney ? <div className="price">{money(o.amount_cents)}</div> : null}
+        {mine ? <div className="price">{money(o.amount_cents)}</div> : null}
       </div>
       <div className="meta">
-        <Badge status={o.status} labels={coaching ? STATUS_COACHING : STATUS_CUSTOMER} />
+        <Badge status={o.status} labels={!mine ? STATUS_WORK : coaching ? STATUS_COACHING : STATUS_CUSTOMER} />
         <span>{when(o.created_at)}</span>
         {o.booster ? <span>{coaching ? t('Coach:') : t('Booster:')} <b>{o.booster.display_name}</b></span> : null}
         {o.epic ? <span>{t('Giocatore:')} <b>{o.epic}</b></span> : null}
       </div>
-      {withMoney ? <Progress status={o.status} kind={coaching ? 'coaching' : 'boost'} /> : null}
-      {o.chat ? <div className="acts"><ChatButton chat={chat} /></div> : null}
+      {mine ? <Progress status={o.status} kind={coaching ? 'coaching' : 'boost'} /> : null}
+      {mine && o.refunded_cents ? <p className="small muted">{t('Rimborsati {price}: di solito arrivano in 5-10 giorni lavorativi, dove hai pagato.', { price: money(o.refunded_cents) })}</p> : null}
+      {mine ? <CustomerSteps o={o} coaching={coaching} refresh={refresh} /> : null}
+      <div className="acts">
+        {mine ? null : <BoosterSteps o={o} refresh={refresh} />}
+        {o.chat ? <ChatButton chat={chat} /> : null}
+      </div>
       {chat.open ? <Chat orderId={o.id} kind={o.kind} number={o.number} /> : null}
     </article>
   );
 }
 
 // The list of orders, or what stands in for it: placeholders while loading, the error with a retry.
-function OrderList({ load, pick, withMoney, emptyText }) {
+function OrderList({ load, pick, mine = false, emptyText }) {
   if (load.error) return <div className="orders"><LoadError error={load.error} onRetry={load.reload} /></div>;
   if (!load.data) return <div className="orders" aria-busy="true"><OrderSkeletons /></div>;
   const rows = pick(load.data);
   return (
     <div className={'orders' + (load.loading ? ' stale' : '')}>
-      {rows.length ? rows.map(o => <OrderRow key={o.id} o={o} withMoney={withMoney} refresh={load.reload} />) : <Empty>{emptyText}</Empty>}
+      {rows.length ? rows.map(o => <OrderRow key={o.id} o={o} mine={mine} refresh={load.reload} />) : <Empty>{emptyText}</Empty>}
     </div>
   );
 }
@@ -107,14 +114,14 @@ export default function AccountClient() {
         {showAssigned && (
           <section className="card">
             <h2>{t('Ordini assegnati a te')}</h2>
-            <p className="muted small">{t('Qui trovi il lavoro che l’admin ti ha affidato. Il nome Epic è quello con cui invitare il cliente.')}</p>
-            <OrderList load={orders} pick={d => d.assigned || []} withMoney={false} emptyText={t('Nessun ordine assegnato per ora.')} />
+            <p className="muted small">{t('Segna quando inizi e quando hai finito: poi il cliente conferma. Invita il cliente con il suo nome Epic.')}</p>
+            <OrderList load={orders} pick={d => d.assigned || []} emptyText={t('Nessun ordine assegnato per ora.')} />
           </section>
         )}
 
         <section className="card">
           <h2>{t('I miei ordini')}</h2>
-          <OrderList load={orders} pick={d => d.orders} withMoney emptyText={t('Non hai ancora ordini. Calcola il tuo boost: vedi il prezzo prima di pagare.')} />
+          <OrderList load={orders} pick={d => d.orders} mine emptyText={t('Non hai ancora ordini. Calcola il tuo boost: vedi il prezzo prima di pagare.')} />
           <p className="card-foot"><a className="btn btn-blue btn-sm" href={href('/#price')}>{t('Nuovo ordine')}</a></p>
         </section>
 

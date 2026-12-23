@@ -66,7 +66,7 @@ export default async function Home({ params }) {
                 <a className="btn btn-blue" href="#price">{t('Calcola il boost')}</a>
                 <a className="btn btn-line" href="#services">{t('Vedi i servizi')}</a>
               </div>
-              <p className="micro">{t('Da {price} a livello. Paghi solo quando un booster accetta.', { price: whole(level) })}</p>
+              <p className="micro">{t('Da {price} a livello. Quello che non consegniamo te lo rimborsiamo.', { price: whole(level) })}</p>
               {lang === 'it' && <p className="micro foreign"><LangSwitch className="foreign-link">View this page in English</LangSwitch></p>}
             </div>
             <Swatches />

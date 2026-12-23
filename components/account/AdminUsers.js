@@ -15,7 +15,7 @@ function UserRow({ u, self, busy, act }) {
 
   async function changeRole(e) {
     const role = e.target.value;
-    if (role === 'admin' && !confirm(t('Rendere {email} amministratore? Potrà incassare ordini e gestire tutti gli utenti.', u))) return;
+    if (role === 'admin' && !confirm(t('Rendere {email} amministratore? Potrà rimborsare ordini e gestire tutti gli utenti.', u))) return;
     setPicked(role);
     await act({ action: 'set_role', user_id: u.id, role }, t('{name} ora è {role}.', { name: u.display_name, role: t(ROLE_LABEL[role]) }));
     setPicked(null);

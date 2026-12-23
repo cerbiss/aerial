@@ -19,7 +19,7 @@ export default function Checkout() {
   const shown = useRef(null);                                // the last order, still readable while the dialog closes
   if (pending) shown.current = pending;
   const dialog = useRef(null), emailRef = useRef(null), epicRef = useRef(null), loginRef = useRef(null);
-  const [auth, setAuth] = useState({ enabled: false, user: null });
+  const [auth, setAuth] = useState({ enabled: false, user: null, paypal: false });
   const [email, setEmail] = useState('');
   const [epic, setEpic] = useState('');
   const [method, setMethod] = useState('stripe');
@@ -69,10 +69,10 @@ export default function Checkout() {
     try {
       const r = await fetch('/api/checkout', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'aerial' },
-        body: JSON.stringify({ order: pending.order, email: em, epic: ep, method, consent: true, lang }),
+        body: JSON.stringify({ order: pending.order, email: em, epic: ep, method: auth.paypal ? method : 'stripe', consent: true, lang }),
       });
       const d = await r.json().catch(() => ({}));
-      if (r.status === 401 && auth.enabled) { setAuth({ enabled: true, user: null }); setBusy(false); return; }   // the session ended while the form was open
+      if (r.status === 401 && auth.enabled) { setAuth(a => ({ ...a, user: null })); setBusy(false); return; }   // the session ended while the form was open
       if (r.status === 429) throw new Error(t('Troppi tentativi ravvicinati. Aspetta un minuto e riprova.'));
       if (!r.ok || !d.url) throw new Error(t.error(d.error));
       if (!auth.enabled) { try { localStorage.setItem('aerial-email', em); } catch (x) { /* private mode */ } }
@@ -106,11 +106,13 @@ export default function Checkout() {
             autoComplete="nickname" enterKeyHint="go" spellCheck="false" autoCapitalize="none" required minLength={3} maxLength={32} placeholder={t('Il nome che vedi in gioco…')} />
           <small>{t('Solo il nome visibile. Qui non ti chiediamo mai la password.')}</small>
         </label>
-        <fieldset className="co-pay">
-          <legend>{t('Come paghi')}</legend>
-          <label className="co-m"><input type="radio" name="method" value="stripe" checked={method === 'stripe'} onChange={() => setMethod('stripe')} /><span><b>{t('Carta, Apple Pay o Google Pay')}</b><small>{t('Anche prepagate, come PostePay o Revolut.')}</small></span></label>
-          <label className="co-m"><input type="radio" name="method" value="paypal" checked={method === 'paypal'} onChange={() => setMethod('paypal')} /><span><b>PayPal</b><small>{t('Pagamento protetto per beni e servizi.')}</small></span></label>
-        </fieldset>
+        {auth.paypal ? (
+          <fieldset className="co-pay">
+            <legend>{t('Come paghi')}</legend>
+            <label className="co-m"><input type="radio" name="method" value="stripe" checked={method === 'stripe'} onChange={() => setMethod('stripe')} /><span><b>{t('Carta, Apple Pay o Google Pay')}</b><small>{t('Anche prepagate, come PostePay o Revolut.')}</small></span></label>
+            <label className="co-m"><input type="radio" name="method" value="paypal" checked={method === 'paypal'} onChange={() => setMethod('paypal')} /><span><b>PayPal</b><small>{t('Pagamento protetto per beni e servizi.')}</small></span></label>
+          </fieldset>
+        ) : null}
         <label className="co-c"><input className="tick" type="checkbox" name="consent" id="coConsent" checked={consent} onChange={e => setConsent(e.target.checked)} required /><span>{t.rich('Ho almeno 18 anni, oppure un genitore o tutore ha approvato questo acquisto. Accetto i <a>Termini</a> e ho letto l’<p>Informativa privacy</p>.', {
           a: (s, k) => <a key={k} href={href('/termini')} target="_blank" rel="noopener">{s}</a>,
           p: (s, k) => <a key={k} href={href('/privacy')} target="_blank" rel="noopener">{s}</a>,
@@ -118,7 +120,7 @@ export default function Checkout() {
         <label className="co-c"><input className="tick" type="checkbox" name="waiver" id="coWaiver" checked={waiver} onChange={e => setWaiver(e.target.checked)} required /><span>{t('Chiedo che il servizio inizi subito. So che, a servizio completamente eseguito, perdo il diritto di recesso.')}</span></label>
         <p className="co-err" id="coErr" role="alert">{err}</p>
         <button className="btn btn-blue btn-lg co-go" type="submit" id="coGo" disabled={busy}><Swap>{busy ? t('Ti porto al pagamento…') : t('Continua al pagamento · {price}', { price })}</Swap></button>
-        <p className="co-fine">{t('Paghi sulla pagina sicura di Stripe o PayPal. Ora l’importo viene solo bloccato: lo addebitiamo quando un booster o un coach accetta l’ordine. Se nessuno accetta, il blocco si annulla.')}</p>
+        <p className="co-fine">{auth.paypal ? t('Paghi sulla pagina sicura di Stripe o PayPal.') : t('Paghi con carta, Apple Pay o Google Pay sulla pagina sicura di Stripe.')} {t('Se non troviamo un booster o un coach ti rimborsiamo tutto; se non arriviamo all’obiettivo, la parte che manca.')}</p>
       </form>
     </dialog>
   );

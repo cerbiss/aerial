@@ -184,7 +184,7 @@ function webhookReq(event) {
   return Object.assign(Readable.from([Buffer.from(raw)]), { method: 'POST', headers: { host: 'aerial.test', 'stripe-signature': signed(raw) } });
 }
 const completed = (orderId, extra = {}) => ({ type: 'checkout.session.completed', data: { object: {
-  id: 'cs_test_1', payment_intent: 'pi_test_1', amount_total: 1440, currency: 'eur', customer_email: 'player@example.com',
+  id: 'cs_test_1', payment_intent: 'pi_test_1', payment_status: 'paid', amount_total: 1440, currency: 'eur', customer_email: 'player@example.com',
   metadata: { order_id: orderId, order: 'Boost', epic: 'Player One' }, ...extra } } });
 async function deliver(event) { const r = mockRes(); await webhook(webhookReq(event), r); return r.statusCode; }
 
@@ -201,7 +201,7 @@ test('webhook signature: any of several v1 values may match (a rolled secret), g
   assert.equal(webhook.verify(raw, '', 'whsec_t'), false);
 });
 
-test('webhook: a Stripe total that differs from the order never authorizes it, and raises an alarm', async () => {
+test('webhook: a Stripe total that differs from the order never marks it paid, and raises an alarm', async () => {
   const w = world();
   const row = w.fake.addOrder({ user_id: w.customer, status: 'pending', amount_cents: 1440, stripe_payment_intent: null });
   assert.equal(await deliver(completed(row.id, { amount_total: 100 })), 200);
@@ -212,10 +212,28 @@ test('webhook: a Stripe total that differs from the order never authorizes it, a
   assert.match(w.discord[0], new RegExp(`⚠️ ORDINE #${row.number}: .*non corrisponde.*14\\.40.*1\\.00`));
   // the right total goes through as before, and a retry of it raises no alarm
   assert.equal(await deliver(completed(row.id)), 200);
-  assert.equal(row.status, 'authorized');
+  assert.equal(row.status, 'paid');
   assert.equal(await deliver(completed(row.id)), 200);
   assert.equal(w.discord.length, 3);
   assert.match(w.discord[2], /Nuovo ordine/);
+});
+
+test('webhook: a finished session whose money is not in yet leaves the order pending and says so', async () => {
+  const w = world();
+  const row = w.fake.addOrder({ user_id: w.customer, status: 'pending', stripe_payment_intent: null });
+  for (const payment_status of ['unpaid', undefined, 'no_payment_required']) assert.equal(await deliver(completed(row.id, { payment_status })), 200);
+  assert.equal(row.status, 'pending'); assert.equal(row.paid_at, null);
+  assert.equal(w.discord.length, 3); assert.match(w.discord[0], /non è ancora confermato: non assegnarlo/);
+});
+
+test('webhook: money that arrives on a canceled or unknown order is flagged for a refund, not lost', async () => {
+  const w = world();
+  const row = w.fake.addOrder({ user_id: w.customer, status: 'canceled', stripe_payment_intent: null });
+  assert.equal(await deliver(completed(row.id)), 200);
+  assert.equal(row.status, 'canceled');
+  assert.match(w.discord[0], /era stato annullato: rimborsalo da Stripe.*14\.40 EUR/);
+  assert.equal(await deliver(completed(crypto.randomUUID())), 200);
+  assert.match(w.discord[1], /non risulta nel database/);
 });
 
 // ---------------- address, health, audit ----------------
