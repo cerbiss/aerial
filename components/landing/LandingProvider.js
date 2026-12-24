@@ -68,7 +68,7 @@ export default function LandingProvider({ children }) {
   const [s, setS] = useState(START);
   const [pending, setPending] = useState(null);            // the order the checkout dialog is open for
   const [link, setLink] = useState(null);                  // the streamer link the visitor came from
-  const deal = link && !link.own ? link : null;            // …and its discount: none on one's own link
+  const deal = link && !link.own && !link.used ? link : null;   // …and its discount: none on one's own link, or after the first order
   const quote = useMemo(() => quoteOf(s, l, deal), [s, l, deal]);
   useEffect(() => { let live = true; getSession().then(a => { if (live) setLink(a.deal); }); return () => { live = false; }; }, []);
 
@@ -99,6 +99,7 @@ export default function LandingProvider({ children }) {
 
   const value = useMemo(() => ({
     s, quote, actions, pending, link, deal,
+    linkAnswered: () => setLink(d => d && { ...d, ask: false }),   // see LinkNotice
     openCheckout: p => setPending(p),
     closeCheckout: () => setPending(null),
     // what the dialog needs: the order, its price before any discount, and how to write a price

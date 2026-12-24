@@ -1,12 +1,15 @@
-// Streamer links: /r/<slug> gives whoever opens it a discount on everything for 30 days, and the streamer a share of
-// every order that had the discount. One rule: no discount, no share.
+// Streamer links: /r/<slug> gives whoever opens it a discount on their first order, whatever it is, and the streamer a
+// share of that order. One rule: no discount, no share. So a customer pays a streamer once.
+//
+// The discount lasts for the visit. The page asks whether to remember it for 30 days (components/landing/LinkNotice.js):
+// the cookie also pays the streamer, so it stays longer only for whoever says yes.
 //
 // Not everybody uses the link: some type the address, some come back on another phone. So the order form asks how the
 // customer found us, and a streamer's name typed there counts as the link. When even that fails (name forgotten, or
 // misspelt) the admin can give the order to a streamer afterwards: no discount then, only the share.
 //
-// The last link opened wins. It is kept in a cookie and, once the visitor has an account, on the profile too, so it
-// follows them to another device. What the order gives to whom is copied onto the order when it is made; the totals
+// The last link opened wins. With that yes it is on the profile too, once the visitor has an account, so it follows
+// them to another device. What the order gives to whom is copied onto the order when it is made; the totals
 // are worked out from the orders each time, so a refund changes them by itself. The money is paid by hand, outside
 // the site: partner_payouts only remembers what was sent, and what is due is earned minus sent.
 const db = require('./db.js');
@@ -16,9 +19,11 @@ const { parseCookies, cookie } = require('./http.js');
 
 const COOKIE = 'aerial_da';
 const DAYS = 30, LIFE = DAYS * 864e5;
+const VISIT = 864e5;             // a phone can keep a "visit" open for weeks: without a yes, a day at most
 const SLUG = /^[a-z0-9][a-z0-9_-]{1,29}$/;
 const NAME = /^[\p{L}\p{N} ._'-]{2,40}$/u;
 const PAID = ['paid', 'assigned', 'active', 'delivered', 'completed', 'refunded'];
+const BOUGHT = PAID.filter(s => s !== 'refunded');   // …without the ones given back in full: as if they had never ordered
 // How the customer found us. `link`: from a streamer's link, nothing to ask.
 const HOW = ['link', 'streamer', 'social', 'friend', 'search', 'discord', 'again', 'other'];
 const NAMED = ['streamer', 'social'];   // the answers that go with a name: needed for the first, optional for the second
@@ -31,15 +36,28 @@ const sum = (list, of) => list.reduce((total, x) => total + of(x), 0);
 const orNone = none => e => { if (e.status === 404) return none; throw e; };
 
 // ---------- the visitor's side ----------
-const fresh = at => at <= Date.now() + 6e4 && Date.now() - at < LIFE;
+const fresh = (at, life = LIFE) => at <= Date.now() + 6e4 && Date.now() - at < life;
 
-// what /r/<slug> leaves in the browser: the link and when it was opened
-const linkCookie = (req, slug) => cookie(req, COOKIE, `${slug}.${Math.floor(Date.now() / 1000)}`, LIFE / 1000);
+// The cookie: the link, when it was opened and, once given, the answer to "shall we remember it?" (1 yes, 0 no).
+const YES = '1', NO = '0';
+const write = (req, slug, at, answer) => cookie(req, COOKIE, [slug, Math.floor(at / 1000), answer].filter(Boolean).join('.'), answer === YES ? (at + LIFE - Date.now()) / 1000 : undefined);
 
 function opened(req) {
-  const m = /^([a-z0-9][a-z0-9_-]{1,29})\.(\d{10})$/.exec(parseCookies(req.headers.cookie)[COOKIE] || '');
+  const m = /^([a-z0-9][a-z0-9_-]{1,29})\.(\d{10})(?:\.([01]))?$/.exec(parseCookies(req.headers.cookie)[COOKIE] || '');
   const at = m ? Number(m[2]) * 1000 : NaN;
-  return m && fresh(at) ? { where: { slug: eq(m[1]) }, at } : null;
+  return m && fresh(at, m[3] === YES ? LIFE : VISIT) ? { slug: m[1], where: { slug: eq(m[1]) }, at, answer: m[3] } : null;
+}
+
+// what /r/<slug> leaves in the browser. Whoever has already answered for this link is not asked again.
+function linkCookie(req, slug) {
+  const before = opened(req);
+  return write(req, slug, Date.now(), before && before.slug === slug ? before.answer : undefined);
+}
+
+// The visitor's answer, on the link they opened. Null when there is no link any more.
+function answerCookie(req, yes) {
+  const c = opened(req);
+  return c && write(req, c.slug, c.at, yes ? YES : NO);
 }
 
 const find = async where => (await db.select('partners', { ...where, active: eq('true'), select: '*', limit: '1' }).catch(orNone([])))[0];
@@ -50,20 +68,27 @@ async function forget() {
   catch (e) { console.error('[partners] forget', e.message); }
 }
 
-// The link in force for this visitor: { partner, at, own, isNew }, or null. `own`: it is their own link, which gives
-// them nothing. `isNew`: it is not on their profile yet.
+// The discount is for the first order. Two payment pages opened side by side can both have it: nothing worth stopping.
+const hasBought = async id => (await db.select('orders', { user_id: eq(id), status: `in.(${BOUGHT.join(',')})`, select: 'id', limit: '1' })).length > 0;
+
+// The link in force for this visitor: { partner, at, own, used, ask, toKeep }, or null. `own`: it is their own link, which
+// gives them nothing. `used`: they have ordered before, so it gives them nothing either; said only right after opening
+// a link. `ask`: they have not said yet whether to remember it. `toKeep`: they said yes, and it is not on their
+// profile yet.
 async function dealFor(req, profile) {
   const keptAt = profile && profile.partner_id ? Date.parse(profile.partner_at) : NaN;
   const kept = fresh(keptAt) ? { where: { id: eq(profile.partner_id) }, at: keptAt } : null;
-  let own = null;
+  let mineToo = null;
   for (const c of [opened(req), kept].filter(Boolean).sort((a, b) => b.at - a.at)) {
     const partner = await find(c.where);
     if (!partner) continue;
-    const deal = { partner, at: c.at, own: Boolean(profile && partner.user_id === profile.id), isNew: c !== kept && !(kept && partner.id === profile.partner_id && c.at === keptAt) };
-    if (!deal.own) return deal;
-    own = own || deal;
+    const own = Boolean(profile && partner.user_id === profile.id), already = Boolean(kept && partner.id === profile.partner_id);
+    const deal = { partner, at: c.at, own, used: false, ask: !own && !already && c.answer === undefined, toKeep: c !== kept && c.answer === YES && !(already && c.at === keptAt) };
+    if (!own && profile && await hasBought(profile.id)) return c !== kept && fresh(c.at, VISIT) ? { ...deal, used: true, ask: false, toKeep: false } : null;
+    if (!own) return deal;
+    mineToo = mineToo || deal;
   }
-  return own;
+  return mineToo;
 }
 
 // "Räged", "@raged", "raged ttv"? The first two and the pasted link are Raged; the last is not, and that is fine.
@@ -76,14 +101,16 @@ async function named(text, profile) {
   const known = await db.all('partners', { active: eq('true'), select: '*', order: 'id.asc' }).catch(orNone([]));
   const byLink = known.filter(p => keyOf(p.slug) === key), byName = known.filter(p => keyOf(p.name) === key);
   const partner = byLink.length === 1 ? byLink[0] : byName.length === 1 ? byName[0] : null;
-  return partner && { partner, at: Date.now(), own: partner.user_id === profile.id, isNew: true };
+  if (!partner) return null;
+  const own = partner.user_id === profile.id;
+  return { partner, at: Date.now(), own, used: !own && await hasBought(profile.id), ask: false, toKeep: false };
 }
 
-const publicDeal = d => (d ? { name: d.partner.name, pct: d.partner.discount_pct, own: d.own } : null);
+const publicDeal = d => (d ? { name: d.partner.name, pct: d.partner.discount_pct, own: d.own, ...(d.used ? { used: true } : {}), ...(d.ask ? { ask: true } : {}) } : null);
 
-// Keeps the link on the account. Failing here costs nothing: the cookie still has it.
+// Keeps the link on the account, for whoever wants it remembered. Failing here costs nothing: the cookie still has it.
 async function keep(userId, deal) {
-  if (!db.isUuid(userId) || !deal || deal.own || !deal.isNew) return;
+  if (!db.isUuid(userId) || !deal || deal.own || !deal.toKeep) return;
   try { await db.update('profiles', { id: eq(userId) }, { partner_id: deal.partner.id, partner_at: new Date(deal.at).toISOString() }); }
   catch (e) { console.error('[partners] keep', e.message); }
 }
@@ -110,14 +137,14 @@ function answerOf(from) {
 async function applyTo(order, req, profile, from) {
   const { how, name } = answerOf(from);
   const deal = how === 'link' ? await dealFor(req, profile) : name ? await named(name, profile) : null;
-  const good = deal && !deal.own ? deal : null;
+  const good = deal && !deal.own && !deal.used ? deal : null;
   need(how !== 'link' || good, 409, 'Lo sconto del link non vale più: ricarica la pagina.');
   order.source = { source: how, source_name: name || null };
   if (!good) return;
   const list = order.cents;
   order.cents = P.off(list, good.partner.discount_pct);
   order.link = { discount_cents: list - order.cents, ...await termsOf(good.partner, profile.id) };
-  await keep(profile.id, good);                                    // a name typed today counts for the next 30 days
+  await keep(profile.id, good);
 }
 
 // The admin gives an order to a streamer (or to nobody) after the fact: the customer paid full price, so there is no
@@ -285,6 +312,6 @@ async function undoPayout(b, actor) {
 }
 
 module.exports = {
-  COOKIE, SLUG, LIFE, HOW, linkCookie, find, dealFor, named, publicDeal, keep, forget, applyTo, attach, names,
+  COOKIE, SLUG, LIFE, HOW, linkCookie, answerCookie, find, dealFor, named, publicDeal, keep, forget, applyTo, attach, names,
   mine, list, create, update, setActive, pay, undoPayout,
 };

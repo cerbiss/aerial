@@ -5,11 +5,11 @@ import { useLang } from '../LangProvider.js';
 import { useLanding } from './LandingProvider.js';
 
 // The floating quote bar at the bottom: shown once the hero is gone, hidden while the calculator or the
-// closing card (which show the same quote) are on screen.
+// closing card (which show the same quote) are on screen, or while LinkNotice is asking its question there.
 export default function Dock() {
-  const { quote } = useLanding();
+  const { quote, deal } = useLanding();
   const { t } = useLang();
-  const [show, setShow] = useState(false);
+  const [due, setShow] = useState(false), show = due && !(deal && deal.ask);
   useEffect(() => onScroll(() => {
     const vh = innerHeight, hero = document.getElementById('hero'), price = document.getElementById('price'), cta = document.getElementById('cta');
     if (!hero || !price || !cta) return;

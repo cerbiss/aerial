@@ -16,7 +16,7 @@ export default function PrivacyIt() {
       <ul>
         <li><b>Account:</b> indirizzo email, nome visualizzato e password. La password è gestita dal servizio di autenticazione e conservata in forma cifrata: noi non la vediamo.</li>
         <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi, il nome Epic Games che ci indichi e la tua risposta alla domanda “Come ci hai trovato?”. Non ti chiediamo mai la password di Epic Games sul sito.</li>
-        <li><b>Lo streamer che ti ha mandato:</b> se arrivi da un link sconto o scrivi il nome di uno streamer quando ordini, quale e quando. Lo teniamo 30 giorni nel browser e sul tuo account per applicarti lo sconto, e resta scritto sugli ordini che fai con quello sconto.</li>
+        <li><b>Lo streamer che ti ha mandato:</b> se arrivi da un link sconto o scrivi il nome di uno streamer quando ordini, quale e quando. Serve ad applicarti lo sconto e a pagare lo streamer. Se apri un link lo teniamo per quella visita, oppure 30 giorni nel browser e sul tuo account se rispondi Sì quando te lo chiediamo. In ogni caso resta scritto sull’ordine.</li>
         <li><b>Messaggi:</b> quello che scrivi nella chat di un ordine, con data e ora. Non scrivere password o codici in chat.</li>
         <li><b>Pagamenti:</b> i dati della carta o del conto che usi li inserisci direttamente sulle pagine di Stripe o del metodo che scegli (per esempio PayPal). Noi riceviamo solo l’esito e gli identificativi tecnici del pagamento, mai il numero della carta.</li>
         <li><b>Dati tecnici:</b> indirizzo IP e informazioni sul dispositivo e sul browser, registrati dal fornitore di hosting per far funzionare e proteggere il sito. Usiamo l’indirizzo IP anche per limitare le richieste ripetute (protezione da abusi).</li>
@@ -42,10 +42,10 @@ export default function PrivacyIt() {
       <p>Vercel, Stripe e PayPal possono trattare dati anche fuori dallo Spazio economico europeo, in particolare negli Stati Uniti. Quando succede, il trasferimento si basa su una decisione di adeguatezza della Commissione europea (EU-US Data Privacy Framework) o sulle clausole contrattuali standard.</p>
 
       <h2>Cookie e dati salvati nel browser</h2>
-      <p>Usiamo solo strumenti tecnici, necessari al funzionamento, per i quali non serve il consenso:</p>
+      <p>Usiamo solo strumenti tecnici, necessari al funzionamento, per i quali non serve il consenso. L’unica scelta che ti chiediamo è se ricordare più a lungo lo sconto di uno streamer (aerial_da):</p>
       <ul>
         <li><b>aerial_at</b> e <b>aerial_rt</b>: cookie di sessione, creati quando accedi, per riconoscerti mentre usi l’account. Non sono leggibili dagli script della pagina (HttpOnly). Il primo dura un’ora, il secondo al massimo 30 giorni; si cancellano quando esci.</li>
-        <li><b>aerial_da</b>: cookie creato solo se apri il link sconto di uno streamer. Contiene il nome del link e il momento in cui l’hai aperto, serve ad applicarti lo sconto e dura 30 giorni.</li>
+        <li><b>aerial_da</b>: cookie creato solo se apri il link sconto di uno streamer. Contiene il nome del link, il momento in cui l’hai aperto e la tua risposta; serve ad applicarti lo sconto e a sapere quale streamer ti ha mandato. Si cancella quando chiudi il browser e non vale più di un giorno; solo se rispondi Sì dura 30 giorni. Per cambiare idea cancella i cookie del sito, oppure scrivici.</li>
         <li><b>aerial-quote</b> (memoria locale del browser): ricorda l’ultimo preventivo del calcolatore, così lo ritrovi quando torni.</li>
         <li><b>aerial-theme</b> e <b>aerial-lang</b> (memoria locale del browser): ricordano il tema chiaro o scuro e la lingua che hai scelto.</li>
         <li><b>aerial-thanked</b> (memoria della scheda, si cancella quando la chiudi): evita di ripetere l’animazione di conferma dell’ordine.</li>

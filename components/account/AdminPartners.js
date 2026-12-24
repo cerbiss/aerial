@@ -151,7 +151,7 @@ export default function AdminPartners({ active }) {
   return (
     <section hidden={!active}>
       <div className="toolbar">
-        <p className="small muted">{t('Ogni streamer ha un link da dare agli spettatori: chi lo apre ha lo sconto, lo streamer una quota di ogni ordine.')}</p>
+        <p className="small muted">{t('Ogni streamer ha un link da dare agli spettatori: chi lo apre ha lo sconto sul primo ordine, lo streamer una quota di quell’ordine.')}</p>
         <button type="button" className="btn btn-blue btn-sm" aria-expanded={adding} disabled={!rows} onClick={() => setAdding(a => !a)}>{t('Nuovo link')}</button>
       </div>
       {adding && rows ? <div className="order newlink"><LinkForm others={rows} busy={busy} run={run} onClose={() => setAdding(false)} /></div> : null}

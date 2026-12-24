@@ -1,5 +1,5 @@
-// GET /r/<slug> (and /en/r/<slug>): a streamer's link. Remembers it for 30 days and shows the coaching plans, with the
-// discount already on every price. A link that does not exist, or was switched off, is just the home page.
+// GET /r/<slug> (and /en/r/<slug>): a streamer's link. Remembers it for this visit (the page asks whether to make it 30
+// days, see _lib/partners.js) and shows the coaching plans, with the discount already on every price. A link that does not exist, or was switched off, is just the home page.
 const { redirect, send } = require('./_lib/pay.js');
 const partners = require('./_lib/partners.js');
 const db = require('./_lib/db.js');

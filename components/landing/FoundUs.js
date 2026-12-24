@@ -4,6 +4,7 @@ import { NAMED, SOURCES } from '../../lib/sources.js';
 import { useLang } from '../LangProvider.js';
 
 const bare = text => text.trim().replace(/\s+/g, ' ');
+const gives = d => Boolean(d) && !d.own && !d.used;      // a streamer we know, and this customer gets their discount
 
 // Asks the server whether a streamer goes by this name: { q, deal } or { q, error }.
 async function lookUp(q) {
@@ -36,7 +37,7 @@ export function useFoundUs(linkDeal) {
     return () => clearTimeout(id);
   }, [q, known]);
 
-  const deal = viaLink ? linkDeal : known && known.deal && !known.deal.own ? known.deal : null;
+  const deal = viaLink ? linkDeal : known && gives(known.deal) ? known.deal : null;
   async function answer() {
     if (viaLink) return { from: { how: 'link' } };
     if (!how) return { miss: [howRef, t('Dicci come ci hai trovato.')] };
@@ -44,7 +45,7 @@ export function useFoundUs(linkDeal) {
     if (q.length >= 2 && !known) {
       const f = await lookUp(q);
       setFound(f);
-      if (!f.error && !(f.deal && !f.deal.own)) return { miss: [whoRef, t('Leggi qui sopra: senza un nome che conosciamo non c’è sconto. Se va bene così, premi di nuovo.')] };
+      if (!f.error && !gives(f.deal) && !(f.deal && f.deal.used)) return { miss: [whoRef, t('Leggi qui sopra: senza un nome che conosciamo non c’è sconto. Se va bene così, premi di nuovo.')] };
     }
     return { from: { how, name: q } };
   }
@@ -67,6 +68,7 @@ export default function FoundUs({ f }) {
     : known.error ? ['', t.error(known.error)]
     : !known.deal ? ['no', t('Non conosciamo questo nome: controlla come si scrive. Se vai avanti, l’ordine parte senza sconto.')]
     : known.deal.own ? ['no', t('Sei tu: lo sconto non vale sui tuoi ordini.')]
+    : known.deal.used ? ['', t('Grazie! Lo sconto di {name} vale solo sul primo ordine.', known.deal)]
     : ['yes', t('Trovato: {name}, sconto del {pct}% applicato.', known.deal)];
   return (
     <>

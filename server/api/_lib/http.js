@@ -19,8 +19,10 @@ function parseCookies(header) {
 const hostOf = req => String(req.headers['x-forwarded-host'] || req.headers.host || '');
 const isLocal = req => /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(hostOf(req));
 
+// Without maxAgeSec the browser drops the cookie when it is closed.
 function cookie(req, name, value, maxAgeSec) {
-  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`];
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (maxAgeSec !== undefined) parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`);
   if (!isLocal(req)) parts.push('Secure');
   return parts.join('; ');
 }

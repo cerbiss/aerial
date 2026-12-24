@@ -13,6 +13,7 @@ import Steps from '@/components/landing/Steps.js';
 import Calculator from '@/components/landing/Calculator.js';
 import Faq from '@/components/landing/Faq.js';
 import Dock from '@/components/landing/Dock.js';
+import LinkNotice from '@/components/landing/LinkNotice.js';
 import Checkout from '@/components/landing/Checkout.js';
 import Smooth from '@/components/landing/Smooth.js';
 import SceneLoader from '@/components/landing/SceneLoader.js';
@@ -198,6 +199,7 @@ export default async function Home({ params }) {
       </main>
 
       <Dock />
+      <LinkNotice />
       <Checkout />
       <Smooth />
     </LandingProvider>

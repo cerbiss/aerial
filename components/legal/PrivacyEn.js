@@ -18,7 +18,7 @@ export default function PrivacyEn() {
       <ul>
         <li><b>Account:</b> email address, display name and password. The password is handled by the authentication service and stored encrypted: we never see it.</li>
         <li><b>Orders:</b> the service you chose, the amount, the payment method, the state of the order, the history of its steps, the Epic Games name you give us and your answer to the question “How did you find us?”. We never ask for your Epic Games password on the site.</li>
-        <li><b>The streamer who sent you:</b> if you come from a discount link or type a streamer’s name when you order, which one and when. We keep it for 30 days in your browser and on your account to give you the discount, and it stays written on the orders you place with that discount.</li>
+        <li><b>The streamer who sent you:</b> if you come from a discount link or type a streamer’s name when you order, which one and when. It is used to give you the discount and to pay the streamer. If you open a link we keep it for that visit, or for 30 days in your browser and on your account if you answer Yes when we ask. In any case it stays written on the order.</li>
         <li><b>Messages:</b> what you write in the chat of an order, with date and time. Do not write passwords or codes in the chat.</li>
         <li><b>Payments:</b> you enter the details of the card or account you use directly on the pages of Stripe or of the method you choose (for example PayPal). We only receive the outcome and the technical identifiers of the payment, never the card number.</li>
         <li><b>Technical data:</b> IP address and information about your device and browser, recorded by the hosting provider to run and protect the site. We also use the IP address to limit repeated requests (protection from abuse).</li>
@@ -44,10 +44,10 @@ export default function PrivacyEn() {
       <p>Vercel, Stripe and PayPal may process data outside the European Economic Area, in particular in the United States. When that happens, the transfer relies on an adequacy decision of the European Commission (EU-US Data Privacy Framework) or on standard contractual clauses.</p>
 
       <h2>Cookies and data saved in your browser</h2>
-      <p>We only use technical tools that the site needs to work, for which no consent is required:</p>
+      <p>We only use technical tools that the site needs to work, for which no consent is required. The one choice we ask you to make is whether to remember a streamer’s discount for longer (aerial_da):</p>
       <ul>
         <li><b>aerial_at</b> and <b>aerial_rt</b>: session cookies, created when you sign in, to recognise you while you use the account. Scripts on the page cannot read them (HttpOnly). The first lasts one hour, the second at most 30 days; they are deleted when you sign out.</li>
-        <li><b>aerial_da</b>: a cookie created only if you open a streamer’s discount link. It holds the name of the link and the moment you opened it, is used to give you the discount and lasts 30 days.</li>
+        <li><b>aerial_da</b>: a cookie created only if you open a streamer’s discount link. It holds the name of the link, the moment you opened it and your answer; it is used to give you the discount and to know which streamer sent you. It is deleted when you close the browser and never counts for more than a day; it lasts 30 days only if you answer Yes. To change your mind, delete the site’s cookies or write to us.</li>
         <li><b>aerial-quote</b> (browser local storage): remembers the last quote from the calculator, so it is there when you come back.</li>
         <li><b>aerial-theme</b> and <b>aerial-lang</b> (browser local storage): remember the light or dark theme and the language you chose.</li>
         <li><b>aerial-thanked</b> (tab storage, deleted when you close the tab): avoids repeating the order confirmation animation.</li>

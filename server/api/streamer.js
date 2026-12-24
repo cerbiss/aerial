@@ -1,4 +1,4 @@
-// GET /api/streamer?name=… → { deal: { name, pct, own } | null }
+// GET /api/streamer?name=… → { deal: { name, pct, own, used } | null }   (used: not their first order, so no discount)
 // The order form asks how the customer found us. Whoever says "a streamer" types the name; this says whether we know it
 // and what discount it gives. The names are never listed: a list would hand the discount to anybody who picks from it.
 const { send } = require('./_lib/pay.js');
