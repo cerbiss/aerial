@@ -17,7 +17,7 @@ export default function PrivacyEn() {
       <h2>What we collect</h2>
       <ul>
         <li><b>Account:</b> email address, display name and password. The password is handled by the authentication service and stored encrypted: we never see it.</li>
-        <li><b>Orders:</b> the service you chose, the amount, the payment method, the state of the order, the history of its steps, the Epic Games name you give us and your answer to the question “How did you find us?”. We never ask for your Epic Games password on the site.</li>
+        <li><b>Orders:</b> the service you chose, the amount, the payment method, the state of the order, the history of its steps, the Epic Games name you give us and, if you type it, the name of the streamer who sent you. We never ask for your Epic Games password on the site.</li>
         <li><b>The streamer who sent you:</b> if you come from a discount link or type a streamer’s name when you order, which one and when. It is used to give you the discount and to pay the streamer. If you open a link we keep it for that visit, or for 30 days in your browser and on your account if you answer Yes when we ask. In any case it stays written on the order.</li>
         <li><b>Messages:</b> what you write in the chat of an order, with date and time. Do not write passwords or codes in the chat.</li>
         <li><b>Payments:</b> you enter the details of the card or account you use directly on the pages of Stripe or of the method you choose (for example PayPal). We only receive the outcome and the technical identifiers of the payment, never the card number.</li>

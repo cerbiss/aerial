@@ -4,9 +4,11 @@
 // The discount lasts for the visit. The page asks whether to remember it for 30 days (components/landing/LinkNotice.js):
 // the cookie also pays the streamer, so it stays longer only for whoever says yes.
 //
-// Not everybody uses the link: some type the address, some come back on another phone. So the order form asks how the
-// customer found us, and a streamer's name typed there counts as the link. When even that fails (name forgotten, or
-// misspelt) the admin can give the order to a streamer afterwards: no discount then, only the share.
+// Whoever comes from a link belongs to that streamer: the order form says so and it cannot be taken off; only another
+// streamer's link, opened later, replaces it. Not everybody uses the link, though: some type the address, some come back
+// on another phone. They may type the streamer's name in the order form, and it counts as the link. It is optional. When
+// even that fails (name forgotten, or misspelt) the admin can give the order to a streamer afterwards: no discount then,
+// only the share.
 //
 // The last link opened wins. With that yes it is on the profile too, once the visitor has an account, so it follows
 // them to another device. What the order gives to whom is copied onto the order when it is made; the totals
@@ -24,9 +26,6 @@ const SLUG = /^[a-z0-9][a-z0-9_-]{1,29}$/;
 const NAME = /^[\p{L}\p{N} ._'-]{2,40}$/u;
 const PAID = ['paid', 'assigned', 'active', 'delivered', 'completed', 'refunded'];
 const BOUGHT = PAID.filter(s => s !== 'refunded');   // …without the ones given back in full: as if they had never ordered
-// How the customer found us. `link`: from a streamer's link, nothing to ask.
-const HOW = ['link', 'streamer', 'social', 'friend', 'search', 'discord', 'again', 'other'];
-const NAMED = ['streamer', 'social'];   // the answers that go with a name: needed for the first, optional for the second
 const LIMITS = { discount_pct: [1, 30], share_pct: [0, 50], finder_pct: [0, 20] };
 const eq = v => `eq.${v}`;
 const need = (cond, status, message) => { if (!cond) throw new OrderOpError(status, message); };
@@ -75,7 +74,7 @@ const hasBought = async id => (await db.select('orders', { user_id: eq(id), stat
 // gives them nothing. `used`: they have ordered before, so it gives them nothing either; said only right after opening
 // a link. `ask`: they have not said yet whether to remember it. `toKeep`: they said yes, and it is not on their
 // profile yet.
-async function dealFor(req, profile) {
+async function dealFor(req, profile, bought) {
   const keptAt = profile && profile.partner_id ? Date.parse(profile.partner_at) : NaN;
   const kept = fresh(keptAt) ? { where: { id: eq(profile.partner_id) }, at: keptAt } : null;
   let mineToo = null;
@@ -84,7 +83,7 @@ async function dealFor(req, profile) {
     if (!partner) continue;
     const own = Boolean(profile && partner.user_id === profile.id), already = Boolean(kept && partner.id === profile.partner_id);
     const deal = { partner, at: c.at, own, used: false, ask: !own && !already && c.answer === undefined, toKeep: c !== kept && c.answer === YES && !(already && c.at === keptAt) };
-    if (!own && profile && await hasBought(profile.id)) return c !== kept && fresh(c.at, VISIT) ? { ...deal, used: true, ask: false, toKeep: false } : null;
+    if (!own && profile && (bought === undefined ? await hasBought(profile.id) : bought)) return c !== kept && fresh(c.at, VISIT) ? { ...deal, used: true, ask: false, toKeep: false } : null;
     if (!own) return deal;
     mineToo = mineToo || deal;
   }
@@ -123,23 +122,18 @@ async function termsOf(p, buyerId) {
   return { partner_id: p.id, partner_pct: p.share_pct, finder_id: finder ? finder.id : null, finder_pct: finder ? p.finder_pct : null };
 }
 
-// The customer's answer to "how did you find us": { how, name }. Every order needs one.
-function answerOf(from) {
-  need(from && typeof from === 'object', 409, 'Il sito è stato aggiornato: ricarica la pagina.');   // a tab from before the question existed
-  const { how } = from, name = String(from.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  need(HOW.includes(how), 400, 'Dicci come ci hai trovato.');
-  need(how !== 'streamer' || name, 400, 'Scrivi il nome dello streamer.');
-  return { how, name: NAMED.includes(how) ? name : '' };
-}
-
-// Before an order is made: writes on it how the customer found us and, if a streamer sent them, takes the discount off
-// and notes who earns what. What the customer says counts more than the link: it is their choice whom to support.
+// Before an order is made: if a streamer sent the customer, takes the discount off and notes who earns what. `from` is
+// what the page says: { how: 'link' }, or { name } with what the customer typed, if anything. It has to agree with the
+// link we know of: whoever has one open cannot order as if they had not, or for somebody else.
 async function applyTo(order, req, profile, from) {
-  const { how, name } = answerOf(from);
-  const deal = how === 'link' ? await dealFor(req, profile) : name ? await named(name, profile) : null;
-  const good = deal && !deal.own && !deal.used ? deal : null;
-  need(how !== 'link' || good, 409, 'Lo sconto del link non vale più: ricarica la pagina.');
-  order.source = { source: how, source_name: name || null };
+  const usable = d => (d && !d.own && !d.used ? d : null);
+  const said = from && typeof from === 'object' ? from : {}, name = String(said.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const link = usable(await dealFor(req, profile));
+  need(said.how !== 'link' || link, 409, 'Lo sconto del link non vale più: ricarica la pagina.');
+  need(said.how === 'link' || !link, 409, 'Hai aperto il link di uno streamer: ricarica la pagina, lo sconto c’è già.');
+  const good = link || usable(await named(name, profile));
+  if (link) order.source = { source: 'link', source_name: null };
+  else if (name) order.source = { source: 'streamer', source_name: name };
   if (!good) return;
   const list = order.cents;
   order.cents = P.off(list, good.partner.discount_pct);
@@ -312,6 +306,6 @@ async function undoPayout(b, actor) {
 }
 
 module.exports = {
-  COOKIE, SLUG, LIFE, HOW, linkCookie, answerCookie, find, dealFor, named, publicDeal, keep, forget, applyTo, attach, names,
+  COOKIE, SLUG, LIFE, linkCookie, answerCookie, hasBought, find, dealFor, named, publicDeal, keep, forget, applyTo, attach, names,
   mine, list, create, update, setActive, pay, undoPayout,
 };

@@ -41,7 +41,7 @@ function world(opts) {
   w.raged = fake.addPartner({ slug: 'raged', name: 'Raged', user_id: w.ragedUser, share_pct: 20 });
   w.nova = fake.addPartner({ slug: 'nova', name: 'Nova', user_id: w.novaUser, brought_by: w.raged.id });
   w.as = (id, extra) => [fake.token(id).cookie, extra].filter(Boolean).join('; ');
-  w.buy = (cookie, body = {}) => call(checkout, { method: 'POST', cookie, body: { order: { kind: 'coaching', plan: 'five' }, epic: 'Player One', consent: true, method: 'stripe', from: { how: /aerial_da/.test(cookie) ? 'link' : 'other' }, ...body } });
+  w.buy = (cookie, body = {}) => call(checkout, { method: 'POST', cookie, body: { order: { kind: 'coaching', plan: 'five' }, epic: 'Player One', consent: true, method: 'stripe', from: /aerial_da/.test(cookie) ? { how: 'link' } : { name: '' }, ...body } });
   w.last = () => fake.tables.orders.at(-1);
   w.admin = body => call(admin, { method: 'POST', cookie: w.as(w.boss), body });
   w.pay = async (p, cents) => w.admin({ action: 'partner_pay', partner_id: p.id, cents, paid_cents: Object.values(await w.partners()).find(x => x.id === p.id).paid_cents });
@@ -77,7 +77,7 @@ test('without the tables (schema.sql not run again yet) a link is the home page 
   assert.equal((await call(link, { url: '/r/raged' })).headers.location, '/');
   assert.equal((await call(auth, { cookie: w.as(w.buyer, clicked('raged')) })).json.deal, null);
   assert.equal((await call(account, { cookie: w.as(w.buyer) })).status, 200);
-  assert.equal((await w.buy(w.as(w.buyer), { from: { how: 'streamer', name: 'raged' } })).status, 200);
+  assert.equal((await w.buy(w.as(w.buyer), { from: { name: 'raged' } })).status, 200);
   assert.equal(w.last().amount_cents, 8500);
   assert.equal((await call(admin, { url: '/api/admin?view=orders', cookie: w.as(w.boss) })).status, 200);
 });
@@ -147,13 +147,15 @@ test('the discount, and the streamer\'s share, are for the first order only', as
     assert.deepEqual(await deal(link5), { name: 'Raged', pct: 5, own: false, used: true }, status);
   }
   assert.deepEqual(await deal(w.as(w.buyer, visit('nova'))), { name: 'Nova', pct: 5, own: false, used: true });   // another streamer's link too, and no question
+  assert.equal((await call(auth, { cookie: w.as(w.buyer) })).json.again, true);                  // the form has nothing to ask
+  assert.equal((await call(auth, { cookie: w.as(w.novaUser) })).json.again, undefined);
   assert.equal(await deal(w.as(w.buyer, clicked('raged', 2))), null);                            // said on the day of the click, then no more
   assert.equal(w.fake.profile(w.buyer).partner_id, w.raged.id); assert.equal(await deal(w.as(w.buyer)), null);
 
   const before = w.fake.tables.orders.length, again = await w.buy(link5, { shown_cents: 8075 });
   assert.equal(again.status, 409); assert.match(again.json.error, /non vale più/); assert.equal(w.fake.tables.orders.length, before);
   assert.deepEqual((await call(streamer, { url: '/api/streamer?name=raged', cookie: w.as(w.buyer) })).json.deal, { name: 'Raged', pct: 5, own: false, used: true });
-  await w.buy(w.as(w.buyer), { from: { how: 'streamer', name: 'raged' }, shown_cents: 8500 });    // full price, nobody earns, and the name is there for the admin
+  await w.buy(w.as(w.buyer), { from: { name: 'raged' }, shown_cents: 8500 });    // full price, nobody earns, and the name is there for the admin
   assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source, w.last().source_name], [8500, null, 'streamer', 'raged']);
 
   first.status = 'refunded';                                                                     // all the money back: as if it had not happened
@@ -232,7 +234,7 @@ test('nobody earns, or saves, on their own orders', async () => {
   assert.deepEqual((await call(auth, { cookie: w.as(w.novaUser, clicked('nova')) })).json.deal, { name: 'Nova', pct: 5, own: true });
   assert.equal(w.fake.profile(w.novaUser).partner_id, null);
   assert.equal((await w.buy(w.as(w.novaUser, clicked('nova')))).status, 409);
-  await w.buy(w.as(w.novaUser), { from: { how: 'streamer', name: 'Nova' } });                  // nor by typing their own name
+  await w.buy(w.as(w.novaUser), { from: { name: 'Nova' } });                  // nor by typing their own name
   assert.deepEqual([w.last().amount_cents, w.last().partner_id], [8500, null]);
   await w.buy(w.as(w.ragedUser, clicked('nova')));                                               // Raged brought Nova in
   assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().finder_id], [8075, w.nova.id, null]);
@@ -249,29 +251,41 @@ test('a database that does not answer stops the order instead of dropping the di
   assert.equal((await call(auth, { cookie: w.as(w.buyer, clicked('raged')) })).json.user.email, 'player@example.com');   // signing in still works
 });
 
-// ---------- "how did you find us?" ----------
-test('no order without saying where the customer comes from', async () => {
+// ---------- who sent the customer ----------
+test('without a link nobody has to say who sent them: the order goes through at full price', async () => {
   const w = world();
-  const old = await w.buy(w.as(w.buyer), { from: undefined });                                    // a tab opened before the question existed
-  assert.equal(old.status, 409); assert.match(old.json.error, /ricarica la pagina/);
-  for (const from of [{}, { how: '' }, { how: 'boh' }, { how: 'constructor' }, { how: 'streamer' }, { how: 'streamer', name: '   ' }]) {
-    const r = await w.buy(w.as(w.buyer), { from });
-    assert.equal(r.status, 400, JSON.stringify(from)); assert.match(r.json.error, /come ci hai trovato|nome dello streamer/);
+  for (const from of [undefined, null, 'x', {}, { name: '' }, { name: '   ' }, { name: { a: 1 } }, { how: 'friend' }, { how: 'constructor' }]) {   // the last ones: tabs from before
+    assert.equal((await w.buy(w.as(w.buyer), { from, shown_cents: 8500 })).status, 200, JSON.stringify(from));
+    assert.deepEqual([w.last().amount_cents, w.last().partner_id], [8500, null]); w.fake.limits.clear();
   }
-  assert.equal(w.fake.tables.orders.length, 0);
-  await w.buy(w.as(w.buyer), { from: { how: 'friend', name: 'Raged' } });                        // a name only counts where it is asked for
-  assert.deepEqual([w.last().source, w.last().source_name, w.last().amount_cents, w.last().partner_id], ['friend', null, 8500, null]);
+  await w.buy(w.as(w.buyer), { from: { name: '' } });
+  assert.equal(w.last().source == null && w.last().source_name == null, true);
+});
+
+test('whoever comes from a link cannot take the streamer off, or put another one in their place', async () => {
+  const w = world(), before = w.fake.tables.orders.length;
+  for (const cookie of [visit('nova'), refused('nova'), clicked('nova')]) for (const from of [undefined, {}, { name: 'raged' }, { how: 'friend' }]) {
+    const r = await w.buy(w.as(w.buyer, cookie), { from });
+    assert.equal(r.status, 409); assert.match(r.json.error, /link di uno streamer: ricarica/); w.fake.limits.clear();
+  }
+  assert.equal(w.fake.tables.orders.length, before);
+  await w.buy(w.as(w.buyer, visit('nova')), { from: { how: 'link', name: 'raged' } });           // the link, whatever else is sent along
+  assert.deepEqual([w.last().partner_id, w.last().source, w.last().source_name], [w.nova.id, 'link', null]);
+  // …only by opening another streamer's link: the last one counts
+  const cookie = (await call(link, { url: '/r/raged', cookie: clicked('nova') })).headers['set-cookie'].split(';')[0];
+  await w.buy(w.as(w.buyer, cookie), { from: { how: 'link' } });
+  assert.equal(w.last().partner_id, w.raged.id);
 });
 
 test('a streamer named by hand counts as their link, however it is written, for that order alone', async () => {
   const w = world();
   for (const name of ['Raged', '  rAgEd ', '@raged', 'Räged', 'https://aerialrl.vercel.app/r/raged?x=1', 'aerialrl.vercel.app/en/r/raged/']) {
-    await w.buy(w.as(w.buyer), { from: { how: 'streamer', name }, shown_cents: 8075 });
+    await w.buy(w.as(w.buyer), { from: { name }, shown_cents: 8075 });
     assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source], [8075, w.raged.id, 'streamer'], name);
     w.fake.limits.clear();
   }
-  await w.buy(w.as(w.buyer), { from: { how: 'social', name: 'nova' } });                         // a TikTok video is a streamer too
-  assert.deepEqual([w.last().partner_id, w.last().finder_id, w.last().source], [w.nova.id, w.raged.id, 'social']);
+  await w.buy(w.as(w.buyer), { from: { name: 'nova' } });
+  assert.deepEqual([w.last().partner_id, w.last().finder_id, w.last().source], [w.nova.id, w.raged.id, 'streamer']);
   assert.equal(w.fake.profile(w.buyer).partner_id == null, true);                                // nothing is kept on the account
 });
 
@@ -279,27 +293,19 @@ test('a name we do not know never stops the order: full price, and the admin see
   const w = world();
   w.nova.active = false;
   for (const name of ['ragedd', 'non ricordo', 'nova', '%', 'x'.repeat(500), 'a,b)(', "'; drop table orders; --"]) {
-    assert.equal((await w.buy(w.as(w.buyer), { from: { how: 'streamer', name } })).status, 200, name);
+    assert.equal((await w.buy(w.as(w.buyer), { from: { name } })).status, 200, name);
     assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source_name], [8500, null, name.slice(0, 60)], name);
   }
   const [o] = (await call(admin, { url: '/api/admin?view=orders&q=ragedd', cookie: w.as(w.boss) })).json.orders;
   assert.deepEqual([o.source, o.source_name, o.link], ['streamer', 'ragedd', null]);
 });
 
-test('what the customer says counts more than the link they opened', async () => {
-  const w = world();
-  await w.buy(w.as(w.buyer, clicked('nova')), { from: { how: 'streamer', name: 'raged' } });
-  assert.equal(w.last().partner_id, w.raged.id);
-  await w.buy(w.as(w.buyer, clicked('nova')), { from: { how: 'friend' } });
-  assert.deepEqual([w.last().amount_cents, w.last().partner_id], [8500, null]);
-});
-
 test('two streamers with the same name: only the address tells them apart', async () => {
   const w = world();
   const a = w.fake.addPartner({ slug: 'max_rl', name: 'Max' }); w.fake.addPartner({ slug: 'max2', name: 'MAX' });
-  await w.buy(w.as(w.buyer), { from: { how: 'streamer', name: 'max' } });
+  await w.buy(w.as(w.buyer), { from: { name: 'max' } });
   assert.deepEqual([w.last().partner_id, w.last().source_name], [null, 'max']);
-  await w.buy(w.as(w.buyer), { from: { how: 'streamer', name: 'max_rl' } });
+  await w.buy(w.as(w.buyer), { from: { name: 'max_rl' } });
   assert.equal(w.last().partner_id, a.id);
 });
 
@@ -331,11 +337,11 @@ test('the admin can give an order without a discount to a streamer, change it an
   assert.equal((await call(admin, { method: 'POST', cookie: w.as(w.ragedUser), body: { action: 'attach', order_id: o.id, partner_id: w.raged.id } })).status, 403);
 });
 
-test('on a database without the new columns the order is still taken, with the answer in its history', async () => {
+test('on a database without the new columns the order is still taken, with the name in its history', async () => {
   const w = world(); w.fake.noSource = true;
-  assert.equal((await w.buy(w.as(w.buyer), { from: { how: 'discord' } })).status, 200);
+  assert.equal((await w.buy(w.as(w.buyer), { from: { name: 'Raged TV' } })).status, 200);
   assert.equal('source' in w.last(), false);
-  assert.equal(w.fake.tables.order_events.at(-1).data.source, 'discord');
+  assert.equal(w.fake.tables.order_events.at(-1).data.source_name, 'Raged TV');
 });
 
 // ---------- the money ----------

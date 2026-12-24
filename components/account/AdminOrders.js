@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { toast } from '@/components/Toaster.js';
 import { STATUS_ADMIN } from '@/lib/client.js';
 import { msg, orderTitle } from '@/lib/i18n.js';
-import { SOURCE_LABEL } from '@/lib/sources.js';
 import { useLang } from '@/components/LangProvider.js';
 import { get, post } from './adminApi.js';
 import { Chat, ChatButton, useChat } from './Chat.js';
@@ -118,7 +117,7 @@ function OrderCard({ o, boosters, links, busy, run, refresh }) {
         <span>{when(o.created_at)}</span>
         {o.refunded_cents ? <span>{t('Rimborsati:')} <b>{money(o.refunded_cents)}</b></span> : null}
         {o.link ? <span>{t('Streamer:')} <b>{o.link}</b> ({!o.discount_cents ? t('assegnato a mano') : (o.source === 'link' ? t('dal link') : t('nome scritto dal cliente')) + `, −${money(o.discount_cents)}`})</span> : null}
-        {SOURCE_LABEL[o.source] && !o.discount_cents ? <span>{t('Trovati così:')} <b>{t(SOURCE_LABEL[o.source])}{o.source_name ? ` (“${o.source_name}”)` : ''}</b></span> : null}
+        {o.source_name && !o.discount_cents ? <span>{t('Streamer scritto dal cliente:')} <b>“{o.source_name}”</b></span> : null}
         {o.booster ? <span>{coaching ? t('Coach:') : t('Booster:')} <b>{o.booster.display_name}</b></span> : null}
       </div>
       <div className="acts">
