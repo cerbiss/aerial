@@ -130,7 +130,7 @@ export default function Checkout() {
         <label className="co-c"><input className="tick" type="checkbox" name="waiver" id="coWaiver" checked={waiver} onChange={e => setWaiver(e.target.checked)} required /><span>{t('Chiedo che il servizio inizi subito. So che, a servizio completamente eseguito, perdo il diritto di recesso.')}</span></label>
         <p className="co-err" id="coErr" role="alert">{err}</p>
         <button className="btn btn-blue btn-lg co-go" type="submit" id="coGo" disabled={busy}><Swap>{busy ? t('Ti porto al pagamento…') : t('Continua al pagamento · {price}', { price })}</Swap></button>
-        <p className="co-fine">{auth.paypal ? t('Paghi sulla pagina sicura di Stripe o PayPal.') : t('Paghi con carta, Apple Pay o Google Pay sulla pagina sicura di Stripe.')} {t('Se non troviamo un booster o un coach ti rimborsiamo tutto; se non arriviamo all’obiettivo, la parte che manca.')}</p>
+        <p className="co-fine">{auth.paypal ? t('Paghi sulla pagina sicura di Stripe o PayPal.') : t('Scegli come pagare sulla pagina sicura di Stripe.')} {t('Se non troviamo un booster o un coach ti rimborsiamo tutto; se non arriviamo all’obiettivo, la parte che manca.')}</p>
       </form>
     </dialog>
   );

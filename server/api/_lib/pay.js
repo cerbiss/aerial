@@ -33,6 +33,12 @@ function siteUrl(req) {
 // has dropped since (as happened with payment_method_types) stops every payment. Before raising it, compare the fields
 // used here with github.com/stripe/openapi and refresh tests/stripe-params.json.
 const STRIPE_VERSION = '2026-09-30.endive';
+// What a customer may pay with, among the methods switched on in Stripe (Settings → Payment methods): one that is off
+// there simply does not show. Only methods that say at once whether the money arrived; the ones that take days need the
+// checkout.session.async_payment_* events, which the webhook does not handle. Apple Pay and Google Pay are not names
+// Stripe takes here: they come with `card`, on devices that have them. Left out on purpose: Klarna (paying later) and
+// Revolut Pay (this Stripe account is not eligible for it, and Stripe does not say what naming it would do).
+const STRIPE_METHODS = ['card', 'paypal', 'link', 'satispay', 'amazon_pay'];
 const stripeHeaders = () => {
   const key = env('STRIPE_SECRET_KEY');
   if (!key) throw new Error('Stripe non è configurato.');
@@ -51,8 +57,7 @@ async function stripeCheckout(order, site, orderId) {
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(order.cents),
     'line_items[0][price_data][product_data][name]': order.shownName,
-    // Cards only: methods that confirm days later would need other webhooks.
-    'allowed_payment_method_types[0]': 'card',
+    ...Object.fromEntries(STRIPE_METHODS.map((m, i) => [`allowed_payment_method_types[${i}]`, m])),
     'payment_intent_data[description]': order.shownName,   // may be printed on Stripe's receipt
     'payment_intent_data[metadata][epic]': order.epic,
     'metadata[epic]': order.epic,

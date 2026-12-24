@@ -112,7 +112,7 @@ function OrderCard({ o, boosters, links, busy, run, refresh }) {
       </div>
       <div className="meta">
         <Badge status={o.status} labels={STATUS_ADMIN} />
-        <span>{o.method === 'stripe' ? t('Carta (Stripe)') : 'PayPal'}</span>
+        <span>{o.method === 'stripe' ? 'Stripe' : 'PayPal'}</span>
         <span>{t('Cliente:')} <b>{o.customer ? o.customer.display_name : '?'}</b>{o.customer ? ' · ' + o.customer.email : ''}</span>
         <span>Epic: <b>{o.epic}</b></span>
         <span>{when(o.created_at)}</span>

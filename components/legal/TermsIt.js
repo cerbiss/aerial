@@ -25,7 +25,7 @@ export default function TermsIt() {
       <p>Il link di uno streamer, o il suo nome scritto quando ordini, dà lo sconto indicato nella pagina su ogni ordine fatto nei 30 giorni successivi. Se ne usi più di uno vale l’ultimo; due sconti non si sommano, e nessuno ha lo sconto con il proprio link. Quando ordini ti chiediamo come ci hai trovato: rispondi il vero. Per gli ordini che ci manda, lo streamer riceve da noi un compenso: il suo link è quindi una pubblicità. Possiamo spegnere un link in qualsiasi momento, senza effetti sugli ordini già pagati.</p>
 
       <h2>5. Pagamento</h2>
-      <p>Paghi con carta, Apple Pay o Google Pay sulla pagina di Stripe oppure, quando è disponibile, con PayPal. L’importo viene addebitato <b>subito</b>. Se non troviamo un booster o un coach per il tuo ordine, te lo rimborsiamo per intero. Non vediamo e non conserviamo i dati della tua carta.</p>
+      <p>Paghi sulla pagina di Stripe, con carta o con uno degli altri metodi che trovi lì (per esempio PayPal, Apple Pay o Google Pay, quando sono disponibili). L’importo viene addebitato <b>subito</b>. Se non troviamo un booster o un coach per il tuo ordine, te lo rimborsiamo per intero. Non vediamo e non conserviamo i dati della tua carta o del tuo conto.</p>
 
       <h2>6. Conferma e rimborsi</h2>
       <p>Quando il booster o il coach ha finito, lo vedi nel tuo account: puoi confermare oppure scrivere che cosa manca, e l’ordine si riapre. Se non rispondi entro 3 giorni l’ordine si chiude da solo. La chiusura non toglie nessuno dei tuoi diritti: puoi scriverci anche dopo.</p>

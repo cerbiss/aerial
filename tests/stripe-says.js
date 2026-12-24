@@ -10,9 +10,10 @@ function stripeSays(url, init = {}) {
   if ((init.headers || {})['Stripe-Version'] !== KNOWN.version) return `This code was checked against API version ${KNOWN.version}, not ${(init.headers || {})['Stripe-Version']}.`;
   const allowed = KNOWN[`${init.method || 'GET'} ${u.pathname}`];
   if (!allowed) return null;
-  for (const name of new URLSearchParams(String(init.body || '')).keys()) {
+  for (const [name, value] of new URLSearchParams(String(init.body || ''))) {
     const [top, second] = name.replace(/\]/g, '').split('[');
     if (!allowed.includes(top)) return `Received unknown parameter: ${name}`;
+    if (top === 'allowed_payment_method_types' && !KNOWN[top].includes(value)) return `Invalid ${name}: must be one of the known payment methods, not ${value}`;
     if (top === 'payment_intent_data' && !KNOWN.payment_intent_data.includes(second)) return `Received unknown parameter: ${name}`;
   }
   return null;
