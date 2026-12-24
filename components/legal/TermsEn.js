@@ -27,7 +27,7 @@ export default function TermsEn() {
       <p>A streamer’s link, or their name typed when you order, gives the discount shown on the page on every order placed in the following 30 days. If you use more than one, the last one counts; two discounts do not add up, and nobody gets a discount with their own link. When you order we ask how you found us: please answer truthfully. The streamer is paid by us for the orders they send, so their link is advertising. We may switch a link off at any time, with no effect on orders already paid for.</p>
 
       <h2>5. Payment</h2>
-      <p>You pay by card, Apple Pay or Google Pay on Stripe’s page or, when available, with PayPal. The amount is charged <b>right away</b>. If we do not find a booster or a coach for your order, we refund it in full. We neither see nor store your card details.</p>
+      <p>You pay on Stripe’s page, by card or with one of the other methods you find there (for example PayPal, Apple Pay or Google Pay, when available). The amount is charged <b>right away</b>. If we do not find a booster or a coach for your order, we refund it in full. We neither see nor store your card or account details.</p>
 
       <h2>6. Confirmation and refunds</h2>
       <p>When the booster or coach has finished, you see it in your account: you can confirm, or write what is missing and the order is reopened. If you do not reply within 3 days the order closes by itself. Closing it takes away none of your rights: you can write to us afterwards too.</p>

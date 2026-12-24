@@ -80,12 +80,13 @@ test('the fake Stripe refuses what the real one refuses: a dropped parameter, a 
   const call = (body, version = require('./stripe-params.json').version) => stripeSays('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { 'Stripe-Version': version }, body: new URLSearchParams(body) });
   assert.equal(call({ mode: 'payment', 'allowed_payment_method_types[0]': 'card' }), null);
   assert.match(call({ mode: 'payment', 'payment_method_types[0]': 'card' }), /payment_method_types/);
+  assert.match(call({ 'allowed_payment_method_types[0]': 'google_pay' }), /google_pay/);      // comes with the card, it is not a name
   assert.match(call({ 'payment_intent_data[nope]': 'x' }), /payment_intent_data\[nope\]/);
   assert.match(stripeSays('https://api.stripe.com/v1/refunds', { method: 'POST', headers: {}, body: new URLSearchParams({ amount: '1' }) }), /version/i);
   assert.equal(stripeSays('https://discord.test/hook', { method: 'POST', body: '{}' }), null);
 });
 
-test('checkout → Stripe session that takes the server-side amount at once, cards only', async () => {
+test('checkout → Stripe session that takes the server-side amount at once, with methods that confirm at once', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_x';
   const calls = [];
   global.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/x' }) }; };
@@ -97,7 +98,10 @@ test('checkout → Stripe session that takes the server-side amount at once, car
   assert.equal(calls[0].url, 'https://api.stripe.com/v1/checkout/sessions');
   assert.equal(form.get('line_items[0][price_data][unit_amount]'), '1440');   // the client's "price" is ignored
   assert.equal(form.get('payment_intent_data[capture_method]'), null);
-  assert.equal(form.get('allowed_payment_method_types[0]'), 'card'); assert.equal(form.get('allowed_payment_method_types[1]'), null);
+  const methods = [...form].filter(([k]) => k.startsWith('allowed_payment_method_types[')).map(([, v]) => v);
+  assert.ok(methods.includes('card') && methods.includes('paypal'));
+  // the ones that take days would leave an order "unpaid" with nobody to say when the money came
+  for (const slow of ['sepa_debit', 'customer_balance', 'boleto', 'multibanco', 'oxxo', 'konbini', 'bacs_debit', 'us_bank_account', 'klarna']) assert.ok(!methods.includes(slow), slow);
   assert.equal(stripeSays(calls[0].url, calls[0].init), null);                    // every field is one the real Stripe takes
   assert.equal(form.get('customer_email'), 'player@example.com');
 });

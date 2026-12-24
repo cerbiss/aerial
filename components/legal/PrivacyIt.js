@@ -18,7 +18,7 @@ export default function PrivacyIt() {
         <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi, il nome Epic Games che ci indichi e la tua risposta alla domanda “Come ci hai trovato?”. Non ti chiediamo mai la password di Epic Games sul sito.</li>
         <li><b>Lo streamer che ti ha mandato:</b> se arrivi da un link sconto o scrivi il nome di uno streamer quando ordini, quale e quando. Lo teniamo 30 giorni nel browser e sul tuo account per applicarti lo sconto, e resta scritto sugli ordini che fai con quello sconto.</li>
         <li><b>Messaggi:</b> quello che scrivi nella chat di un ordine, con data e ora. Non scrivere password o codici in chat.</li>
-        <li><b>Pagamenti:</b> i dati della carta o del conto PayPal li inserisci direttamente sulle pagine di Stripe o PayPal. Noi riceviamo solo l’esito e gli identificativi tecnici del pagamento, mai il numero della carta.</li>
+        <li><b>Pagamenti:</b> i dati della carta o del conto che usi li inserisci direttamente sulle pagine di Stripe o del metodo che scegli (per esempio PayPal). Noi riceviamo solo l’esito e gli identificativi tecnici del pagamento, mai il numero della carta.</li>
         <li><b>Dati tecnici:</b> indirizzo IP e informazioni sul dispositivo e sul browser, registrati dal fornitore di hosting per far funzionare e proteggere il sito. Usiamo l’indirizzo IP anche per limitare le richieste ripetute (protezione da abusi).</li>
       </ul>
       <p>Non usiamo strumenti di analisi, pubblicità o profilazione, e non vendiamo i tuoi dati.</p>
@@ -35,7 +35,7 @@ export default function PrivacyIt() {
       <ul>
         <li><b>Supabase</b>: database e autenticazione. I dati sono ospitati in Unione Europea (Irlanda).</li>
         <li><b>Vercel</b>: hosting del sito.</li>
-        <li><b>Stripe</b> e <b>PayPal</b>: elaborazione dei pagamenti. Ciascuno è titolare autonomo per i dati di pagamento che raccoglie, secondo le proprie informative.</li>
+        <li><b>Stripe</b> e il metodo di pagamento che scegli sulla sua pagina (per esempio <b>PayPal</b>): elaborazione dei pagamenti. Ciascuno è titolare autonomo per i dati di pagamento che raccoglie, secondo le proprie informative.</li>
         <li><b>Il booster o il coach assegnato al tuo ordine</b>: vede il lavoro da svolgere, il nome Epic Games e i messaggi della chat di quell’ordine. Non vede la tua email né i dati di pagamento. Se l’ordine passa a un altro booster o coach, i messaggi già scritti li legge lui, e chi c’era prima non li vede più.</li>
         <li><b>Lo streamer da cui arrivi</b>, per link o perché ne hai scritto il nome, e chi l’ha portato su Aerial: vedono numero, servizio, data e stato dell’ordine e quanto ci guadagnano. Non vedono il tuo nome, la tua email, il nome Epic Games né la chat.</li>
       </ul>

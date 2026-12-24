@@ -20,7 +20,7 @@ export default function PrivacyEn() {
         <li><b>Orders:</b> the service you chose, the amount, the payment method, the state of the order, the history of its steps, the Epic Games name you give us and your answer to the question “How did you find us?”. We never ask for your Epic Games password on the site.</li>
         <li><b>The streamer who sent you:</b> if you come from a discount link or type a streamer’s name when you order, which one and when. We keep it for 30 days in your browser and on your account to give you the discount, and it stays written on the orders you place with that discount.</li>
         <li><b>Messages:</b> what you write in the chat of an order, with date and time. Do not write passwords or codes in the chat.</li>
-        <li><b>Payments:</b> you enter your card or PayPal details directly on the pages of Stripe or PayPal. We only receive the outcome and the technical identifiers of the payment, never the card number.</li>
+        <li><b>Payments:</b> you enter the details of the card or account you use directly on the pages of Stripe or of the method you choose (for example PayPal). We only receive the outcome and the technical identifiers of the payment, never the card number.</li>
         <li><b>Technical data:</b> IP address and information about your device and browser, recorded by the hosting provider to run and protect the site. We also use the IP address to limit repeated requests (protection from abuse).</li>
       </ul>
       <p>We use no analytics, advertising or profiling tools, and we do not sell your data.</p>
@@ -37,7 +37,7 @@ export default function PrivacyEn() {
       <ul>
         <li><b>Supabase</b>: database and authentication. The data is hosted in the European Union (Ireland).</li>
         <li><b>Vercel</b>: hosting of the site.</li>
-        <li><b>Stripe</b> and <b>PayPal</b>: payment processing. Each is an independent controller for the payment data it collects, under its own notices.</li>
+        <li><b>Stripe</b> and the payment method you choose on its page (for example <b>PayPal</b>): payment processing. Each is an independent controller for the payment data it collects, under its own notices.</li>
         <li><b>The booster or coach assigned to your order</b>: sees the work to do, the Epic Games name and the chat messages of that order. They do not see your email or your payment details. If the order moves to another booster or coach, the new one reads the messages already written and the previous one no longer sees them.</li>
         <li><b>The streamer you come from</b>, through a link or because you typed their name, and whoever brought them to Aerial: they see the number, service, date and state of the order and what they earn from it. They do not see your name, your email, your Epic Games name or the chat.</li>
       </ul>

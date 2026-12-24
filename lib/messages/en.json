@@ -306,7 +306,6 @@
   "Ordine #{n} completato.": "Order #{n} completed.",
   "Annullare l’ordine #{n}? Il cliente non ha ancora pagato.": "Cancel order #{n}? The customer has not paid yet.",
   "Ordine #{n} annullato.": "Order #{n} cancelled.",
-  "Carta (Stripe)": "Card (Stripe)",
   "Cliente:": "Customer:",
   "Booster per l’ordine #{n}": "Booster for order #{n}",
   "Scegli il booster": "Choose the booster",
@@ -396,7 +395,6 @@
   "Se non troviamo un booster ti rimborsiamo tutto. Se ci fermiamo prima dell’obiettivo, i livelli che mancano.": "If we can’t find a booster you get everything back. If we stop short of the goal, the levels that are missing.",
   "Confermi che è tutto a posto e l’ordine si chiude. Cambia la password e torna in coda.": "You confirm that all is well and the order closes. Change your password and queue up again.",
   "Paghi sulla pagina sicura di Stripe o PayPal.": "You pay on Stripe’s or PayPal’s secure page.",
-  "Paghi con carta, Apple Pay o Google Pay sulla pagina sicura di Stripe.": "You pay by card, Apple Pay or Google Pay on Stripe’s secure page.",
   "Se non troviamo un booster o un coach ti rimborsiamo tutto; se non arriviamo all’obiettivo, la parte che manca.": "If we can’t find a booster or coach you get everything back; if we don’t reach the goal, the part that is missing.",
   "Pagato": "Paid",
   "Da confermare": "To confirm",
@@ -597,5 +595,6 @@
   "Uno streamer non guadagna sui propri ordini.": "A streamer does not earn on their own orders.",
   "Il sito è stato aggiornato: ricarica la pagina.": "The site has been updated: reload the page.",
   "I pagamenti di questo streamer sono cambiati: controlla l’elenco e riprova.": "This streamer’s payments have changed: check the list and try again.",
-  "La pagina di pagamento non si è aperta: {error}": "The payment page did not open: {error}"
+  "La pagina di pagamento non si è aperta: {error}": "The payment page did not open: {error}",
+  "Scegli come pagare sulla pagina sicura di Stripe.": "Choose how to pay on Stripe’s secure page."
 }
