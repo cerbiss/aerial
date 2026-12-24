@@ -50,7 +50,7 @@ export default function Header() {
   return (
     <header className={`bar${solid ? ' solid' : ''}${open ? ' open' : ''}`} id="bar" ref={bar}>
       <a className="brand" href="#hero" aria-label={t('Aerial, torna su')}><Mark id="mk-bar" /><Wordmark /></a>
-      {link ? <p className="deal" role="status">{link.own ? t('È il tuo link: lo sconto vale per chi lo apre, non per te.') : t('Sconto del {pct}% da {name}, su tutto', link)}</p> : null}
+      {link ? <p className="deal" role="status">{link.own ? t('È il tuo link: lo sconto vale per chi lo apre, non per te.') : link.used ? t('Lo sconto di {name} vale solo sul primo ordine, e tu ne hai già fatto uno.', link) : t('Sconto del {pct}% da {name} sul primo ordine', link)}</p> : null}
       <button type="button" className="menu-btn" id="menuBtn" ref={menuBtn} aria-label="Menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(o => !o)}><i /></button>
       <nav className="nav" id="nav" aria-label={t('Sezioni')}>
         {LINKS.map(([id, text]) => (

@@ -20,7 +20,10 @@ async function call(handler, { method = 'GET', url = '/', body, cookie } = {}) {
   return { status: r.statusCode, json: r.body ? JSON.parse(r.body) : null, headers: r.headers };
 }
 const DAY = 864e5;
-const clicked = (slug, daysAgo = 0) => `aerial_da=${slug}.${Math.floor((Date.now() - daysAgo * DAY) / 1000)}`;
+// the cookie of a link: just opened, or answered (yes: remember it for 30 days; no: only this visit)
+const visit = (slug, daysAgo = 0) => `aerial_da=${slug}.${Math.floor((Date.now() - daysAgo * DAY) / 1000)}`;
+const clicked = (slug, daysAgo) => `${visit(slug, daysAgo)}.1`;
+const refused = (slug, daysAgo) => `${visit(slug, daysAgo)}.0`;
 
 function world(opts) {
   const fake = new FakeSupabase(opts).install(), w = { fake, stripe: [] };
@@ -50,12 +53,12 @@ function world(opts) {
 }
 
 // ---------- the link itself ----------
-test('/r/<slug> remembers the link for 30 days and opens the coaching plans, in the language of the address', async () => {
+test('/r/<slug> remembers the link for the visit and opens the coaching plans, in the language of the address', async () => {
   const w = world();
   const go = (url, cookie) => call(link, { url, cookie });
   const it = await go('/r/raged'), en = await go('/en/r/RAGED?utm=x');
   assert.equal(it.status, 303); assert.equal(it.headers.location, '/#coaching'); assert.equal(en.headers.location, '/en#coaching');
-  assert.match(it.headers['set-cookie'], /^aerial_da=raged\.\d{10}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/);
+  assert.match(it.headers['set-cookie'], /^aerial_da=raged\.\d{10}; Path=\/; HttpOnly; SameSite=Lax; Secure$/);   // no Max-Age: gone with the browser
   assert.equal((await go('/it/r/raged')).headers.location, '/#coaching');      // the address Next uses inside
   w.fake.tables.partners[1].active = false;
   for (const bad of ['/r/nobody', '/r/nova', '/r/%E0%A4%A', '/r/..%2Fadmin', `/r/${'x'.repeat(60)}`, '/r/a"b', '/r/']) {
@@ -79,8 +82,89 @@ test('without the tables (schema.sql not run again yet) a link is the home page 
   assert.equal((await call(admin, { url: '/api/admin?view=orders', cookie: w.as(w.boss) })).status, 200);
 });
 
+// ---------- "shall we remember it for 30 days?" ----------
+const reply = (cookie, remember) => call(auth, { method: 'POST', cookie, body: { action: 'link', remember } });
+
+test('without an answer the discount is there for the visit, a day at most, and never reaches the account', async () => {
+  const w = world(), who = w.fake.profile(w.buyer);
+  assert.deepEqual((await call(auth, { cookie: visit('raged') })).json.deal, { name: 'Raged', pct: 5, own: false, ask: true });
+  assert.equal((await call(auth, { cookie: visit('raged', 1.1) })).json.deal, null);
+  assert.equal((await call(auth, { cookie: w.as(w.buyer, visit('raged')) })).json.deal.ask, true);
+  assert.equal((await w.buy(w.as(w.buyer, visit('raged')), { shown_cents: 8075 })).status, 200);      // the order has the discount, the streamer the share
+  assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source], [8075, w.raged.id, 'link']);
+  assert.equal(who.partner_id == null, true);
+  await call(auth, { method: 'POST', cookie: visit('nova'), body: { action: 'signup', email: 'new@example.com', password: 'a-long-password', consent: true } });
+  assert.equal(w.fake.tables.profiles.find(p => p.email === 'new@example.com').partner_id == null, true);
+});
+
+test('yes makes it 30 days from the click and puts it on the account; no keeps it to the visit; neither is asked twice', async () => {
+  const w = world(), who = w.fake.profile(w.buyer), set = r => r.headers['set-cookie'];
+  const yes = await reply(visit('raged', 0.5), true);
+  assert.equal(yes.status, 200);
+  const [, at, age] = /^aerial_da=raged\.(\d{10})\.1; Path=\/; HttpOnly; SameSite=Lax; Max-Age=(\d+); Secure$/.exec(set(yes));
+  assert.ok(Math.abs(Number(at) - (Date.now() - DAY / 2) / 1000) < 3); assert.ok(Math.abs(Number(age) - 29.5 * 86400) < 3);
+  const no = await reply(visit('raged'), false);
+  assert.match(set(no), /^aerial_da=raged\.\d{10}\.0; Path=\/; HttpOnly; SameSite=Lax; Secure$/);
+  for (const odd of ['yes', 1, undefined, null]) assert.match(set(await reply(visit('raged'), odd)), /\.0;/);      // only a real yes is a yes
+
+  assert.deepEqual((await call(auth, { cookie: refused('raged') })).json.deal, { name: 'Raged', pct: 5, own: false });
+  assert.equal((await call(auth, { cookie: refused('raged', 1.1) })).json.deal, null);
+  await call(auth, { cookie: w.as(w.buyer, refused('raged')) }); await w.buy(w.as(w.buyer, refused('raged')));
+  assert.equal(w.last().amount_cents, 8075); assert.equal(who.partner_id == null, true);
+  await call(auth, { cookie: w.as(w.buyer, clicked('raged')) });
+  assert.equal(who.partner_id, w.raged.id);
+  assert.equal((await call(auth, { cookie: w.as(w.buyer, visit('raged')) })).json.deal.ask, undefined);              // already on the account
+
+  // opening the same link again keeps the answer; another streamer's link is a new question
+  const again = (cookie, slug) => call(link, { url: `/r/${slug}`, cookie }).then(set);
+  assert.match(await again(clicked('raged', 9), 'raged'), /^aerial_da=raged\.\d{10}\.1; .*Max-Age=(2592000|2591999);/);
+  assert.match(await again(refused('raged'), 'raged'), /^aerial_da=raged\.\d{10}\.0; (?!.*Max-Age)/);
+  assert.match(await again(clicked('raged'), 'nova'), /^aerial_da=nova\.\d{10}; (?!.*Max-Age)/);
+});
+
+test('an answer needs a link, and has to come from our own page', async () => {
+  world();
+  for (const cookie of [undefined, visit('raged', 2), 'aerial_da=x']) {
+    const r = await reply(cookie, true);
+    assert.equal(r.status, 409); assert.equal(r.headers['set-cookie'], undefined);
+  }
+  const r = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end() {} };
+  await auth({ method: 'POST', url: '/', body: { action: 'link', remember: true }, headers: { host: 'aerial.test', cookie: visit('raged') } }, r);
+  assert.equal(r.statusCode, 403); assert.equal(r.headers['Set-Cookie'], undefined);
+});
+
+// ---------- the first order only ----------
+test('the discount, and the streamer\'s share, are for the first order only', async () => {
+  const w = world(), link5 = w.as(w.buyer, clicked('raged')), deal = async cookie => (await call(auth, { cookie })).json.deal;
+  await w.buy(link5, { shown_cents: 8075 });
+  const first = w.last();
+  assert.deepEqual([first.amount_cents, first.partner_id], [8075, w.raged.id]);
+  assert.equal((await deal(link5)).used, undefined);                                             // not paid yet: they can try again
+  first.status = 'canceled'; assert.equal((await deal(link5)).used, undefined);
+
+  for (const status of ['paid', 'assigned', 'active', 'delivered', 'completed']) {
+    first.status = status;
+    assert.deepEqual(await deal(link5), { name: 'Raged', pct: 5, own: false, used: true }, status);
+  }
+  assert.deepEqual(await deal(w.as(w.buyer, visit('nova'))), { name: 'Nova', pct: 5, own: false, used: true });   // another streamer's link too, and no question
+  assert.equal(await deal(w.as(w.buyer, clicked('raged', 2))), null);                            // said on the day of the click, then no more
+  assert.equal(w.fake.profile(w.buyer).partner_id, w.raged.id); assert.equal(await deal(w.as(w.buyer)), null);
+
+  const before = w.fake.tables.orders.length, again = await w.buy(link5, { shown_cents: 8075 });
+  assert.equal(again.status, 409); assert.match(again.json.error, /non vale più/); assert.equal(w.fake.tables.orders.length, before);
+  assert.deepEqual((await call(streamer, { url: '/api/streamer?name=raged', cookie: w.as(w.buyer) })).json.deal, { name: 'Raged', pct: 5, own: false, used: true });
+  await w.buy(w.as(w.buyer), { from: { how: 'streamer', name: 'raged' }, shown_cents: 8500 });    // full price, nobody earns, and the name is there for the admin
+  assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source, w.last().source_name], [8500, null, 'streamer', 'raged']);
+
+  first.status = 'refunded';                                                                     // all the money back: as if it had not happened
+  assert.equal((await deal(link5)).used, undefined);
+  assert.equal((await w.buy(link5, { shown_cents: 8075 })).status, 200); assert.equal(w.last().amount_cents, 8075);
+  w.fake.addOrder({ user_id: w.novaUser, status: 'completed' });                                 // somebody else's order changes nothing
+  assert.equal((await deal(link5)).used, undefined);
+});
+
 // ---------- the discount ----------
-test('the page learns the discount, and the account keeps it for another device', async () => {
+test('the page learns the discount, and after a yes the account keeps it for another device', async () => {
   const w = world();
   assert.equal((await call(auth)).json.deal, null);
   assert.deepEqual((await call(auth, { cookie: clicked('raged') })).json.deal, { name: 'Raged', pct: 5, own: false });
@@ -179,16 +263,16 @@ test('no order without saying where the customer comes from', async () => {
   assert.deepEqual([w.last().source, w.last().source_name, w.last().amount_cents, w.last().partner_id], ['friend', null, 8500, null]);
 });
 
-test('a streamer named by hand counts as their link, however it is written, and is remembered for 30 days', async () => {
+test('a streamer named by hand counts as their link, however it is written, for that order alone', async () => {
   const w = world();
   for (const name of ['Raged', '  rAgEd ', '@raged', 'Räged', 'https://aerialrl.vercel.app/r/raged?x=1', 'aerialrl.vercel.app/en/r/raged/']) {
     await w.buy(w.as(w.buyer), { from: { how: 'streamer', name }, shown_cents: 8075 });
     assert.deepEqual([w.last().amount_cents, w.last().partner_id, w.last().source], [8075, w.raged.id, 'streamer'], name);
-    w.fake.profile(w.buyer).partner_id = null; w.fake.limits.clear();
+    w.fake.limits.clear();
   }
   await w.buy(w.as(w.buyer), { from: { how: 'social', name: 'nova' } });                         // a TikTok video is a streamer too
   assert.deepEqual([w.last().partner_id, w.last().finder_id, w.last().source], [w.nova.id, w.raged.id, 'social']);
-  assert.equal((await call(auth, { cookie: w.as(w.buyer) })).json.deal.name, 'Nova');             // next time it is already there
+  assert.equal(w.fake.profile(w.buyer).partner_id == null, true);                                // nothing is kept on the account
 });
 
 test('a name we do not know never stops the order: full price, and the admin sees what was typed', async () => {

@@ -3,6 +3,7 @@
 //                                           paypal says whether it can be offered as a payment method;
 //                                           deal is the streamer link in force, see _lib/partners.js, or null)
 //   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
+//   POST { action: 'link', remember }     → the visitor's answer to "shall we remember this discount for 30 days?"
 // Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
 const { send, readJson, siteUrl, paypalReady } = require('./_lib/pay.js');
 const A = require('./_lib/auth.js');
@@ -86,7 +87,7 @@ async function signup(req, res, b) {
   if (await throttle(req, res, 'signup', ip => [[ip, 5]])) return;   // 5 new accounts an hour from one address
   try {
     const r = await A.signUp(email, password, { display_name: name || email.split('@')[0] }, `${siteUrl(req)}/accedi?confermato=1${langOf(b)}`, clientIp(req.headers));
-    // the confirmation email may be opened on another device: the link the visitor came from goes onto the new account now
+    // the confirmation email may be opened on another device: a link the visitor wants remembered goes onto the account now
     const id = (r.user || r).id;
     if (db.isUuid(id)) await dealOf(req, { id });
     if (r.access_token) {   // email confirmation is switched off in Supabase: signed in right away
@@ -172,6 +173,14 @@ async function reset(req, res, b) {
   return rt ? sessionFromLink(req, res, b) : send(res, 200, { ok: true });
 }
 
+// Works without an account: the answer is in the cookie. With one, the next page load puts the link on the profile.
+function rememberLink(req, res, b) {
+  const set = partners.answerCookie(req, b.remember === true);
+  if (!set) return send(res, 409, { error: 'Lo sconto del link non vale più: ricarica la pagina.' });
+  res.setHeader('Set-Cookie', set);
+  return send(res, 200, { ok: true });
+}
+
 module.exports = async (req, res) => {
   if (req.method === 'GET') return me(req, res);
   if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return send(res, 405, { error: 'Metodo non consentito.' }); }
@@ -188,6 +197,7 @@ module.exports = async (req, res) => {
       case 'recover': return await recover(req, res, body);
       case 'session': return await sessionFromLink(req, res, body);
       case 'reset': return await reset(req, res, body);
+      case 'link': return rememberLink(req, res, body);
       default: return send(res, 400, { error: 'Azione non valida.' });
     }
   } catch (e) {

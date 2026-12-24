@@ -35,7 +35,7 @@ export default function MyLink({ p }) {
   return (
     <section className="card">
       <h2>{t('Il tuo link')}</h2>
-      {p.active ? <p className="muted small">{t('Chi lo apre ha il {pct}% di sconto su tutto per 30 giorni. Tu guadagni il {share}% di ogni suo ordine, tolta la commissione del pagamento.', { pct: p.discount_pct, share: p.share_pct })}</p>
+      {p.active ? <p className="muted small">{t('Chi lo apre ha il {pct}% di sconto sul primo ordine, entro 30 giorni se accetta di farselo ricordare. Tu guadagni il {share}% di quell’ordine, tolta la commissione del pagamento.', { pct: p.discount_pct, share: p.share_pct })}</p>
         : <div className="msg info">{t('Il link è spento: chi lo apre non ha più lo sconto. Quello che hai guadagnato resta tuo.')}</div>}
       <div className="linkbox"><span>{address(p.slug)}</span><button type="button" className="btn btn-sm btn-blue" onClick={() => copy(p.slug)}>{t('Copia')}</button></div>
       {p.active ? <p className="small linkhint">{t('Chi non apre il link può scrivere “{name}” quando ordina: vale lo stesso. Dillo in live.', p)}</p> : null}
