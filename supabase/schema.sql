@@ -114,7 +114,7 @@ alter table public.orders
   add column if not exists partner_pct    integer,
   add column if not exists finder_id      uuid references public.partners (id),
   add column if not exists finder_pct     integer,
-  add column if not exists source         text,   -- how the customer says they found us (HOW in partners.js)
+  add column if not exists source         text,   -- who sent the customer: 'link', 'streamer' (typed by hand) or nothing
   add column if not exists source_name    text;   -- the streamer they typed, as they typed it
 alter table public.orders drop constraint if exists orders_source_check;
 alter table public.orders add  constraint orders_source_check check (char_length(source) <= 20 and char_length(source_name) <= 60);

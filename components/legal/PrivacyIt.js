@@ -15,7 +15,7 @@ export default function PrivacyIt() {
       <h2>Quali dati raccogliamo</h2>
       <ul>
         <li><b>Account:</b> indirizzo email, nome visualizzato e password. La password è gestita dal servizio di autenticazione e conservata in forma cifrata: noi non la vediamo.</li>
-        <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi, il nome Epic Games che ci indichi e la tua risposta alla domanda “Come ci hai trovato?”. Non ti chiediamo mai la password di Epic Games sul sito.</li>
+        <li><b>Ordini:</b> il servizio scelto, l’importo, il metodo di pagamento, lo stato dell’ordine, la cronologia dei suoi passaggi, il nome Epic Games che ci indichi e, se lo scrivi, il nome dello streamer che ti ha mandato. Non ti chiediamo mai la password di Epic Games sul sito.</li>
         <li><b>Lo streamer che ti ha mandato:</b> se arrivi da un link sconto o scrivi il nome di uno streamer quando ordini, quale e quando. Serve ad applicarti lo sconto e a pagare lo streamer. Se apri un link lo teniamo per quella visita, oppure 30 giorni nel browser e sul tuo account se rispondi Sì quando te lo chiediamo. In ogni caso resta scritto sull’ordine.</li>
         <li><b>Messaggi:</b> quello che scrivi nella chat di un ordine, con data e ora. Non scrivere password o codici in chat.</li>
         <li><b>Pagamenti:</b> i dati della carta o del conto che usi li inserisci direttamente sulle pagine di Stripe o del metodo che scegli (per esempio PayPal). Noi riceviamo solo l’esito e gli identificativi tecnici del pagamento, mai il numero della carta.</li>

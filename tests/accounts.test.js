@@ -228,7 +228,7 @@ test('the booster list holds active boosters and admins, never customers or susp
 
 // ---------------- checkout with an account ----------------
 const order = { kind: 'boost', from: 10, to: 14, playlist: '2v2', extras: [] };
-const checkoutBody = (extra = {}) => ({ order, email: 'someone-else@example.com', epic: 'Player One', method: 'stripe', consent: true, from: { how: 'other' }, ...extra });
+const checkoutBody = (extra = {}) => ({ order, email: 'someone-else@example.com', epic: 'Player One', method: 'stripe', consent: true, from: { name: '' }, ...extra });
 
 test('checkout needs a signed-in user and the CSRF header', async () => {
   const w = world();

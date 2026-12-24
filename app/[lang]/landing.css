@@ -353,9 +353,7 @@ footer .legal-links a{color:var(--graphite)}
 .co-f small{font-size:.8rem}
 .co-f small.yes{color:var(--green);font-weight:600}
 .co-f small.no{color:var(--hot);font-weight:600}
-.co-from{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 14px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--line);font-size:.9rem}
-.co-from button{flex:none;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:var(--studio);font-size:.86rem;font-weight:600;cursor:pointer}
-@media (hover:hover){.co-from button:hover{background:var(--hover)}}
+.co-from{padding:12px 14px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--line);font-size:.9rem}
 .co-pay{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .co-pay legend{font-size:.9rem;color:var(--graphite);margin-bottom:6px;padding:0}
 .co-m{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;transition:box-shadow .2s, background-color .2s}

@@ -1,7 +1,8 @@
 // /api/auth — sign up, sign in, sign out and password recovery.
-//   GET                                   → { enabled, user, paypal, deal }  (user is null when nobody is signed in;
+//   GET                                   → { enabled, user, paypal, deal, again }  (user is null when nobody is signed in;
 //                                           paypal says whether it can be offered as a payment method;
-//                                           deal is the streamer link in force, see _lib/partners.js, or null)
+//                                           deal is the streamer link in force, see _lib/partners.js, or null;
+//                                           again is there when this customer has ordered before)
 //   POST { action: 'signup' | 'login' | 'logout' | 'recover' | 'session' | 'reset', … }
 //   POST { action: 'link', remember }     → the visitor's answer to "shall we remember this discount for 30 days?"
 // Passwords are checked by Supabase Auth, never stored here. The session goes into HttpOnly cookies.
@@ -33,10 +34,10 @@ function authError(res, e, fallback) {
 // A discount that cannot be read right now must not stop anybody from signing in.
 async function dealOf(req, profile) {
   try {
-    const deal = await partners.dealFor(req, profile);
+    const again = Boolean(profile) && await partners.hasBought(profile.id), deal = await partners.dealFor(req, profile, again);
     if (profile) await partners.keep(profile.id, deal);
-    return partners.publicDeal(deal);
-  } catch (e) { console.error('[auth] link', e.message); return null; }
+    return { deal: partners.publicDeal(deal), ...(again ? { again } : {}) };
+  } catch (e) { console.error('[auth] link', e.message); return { deal: null }; }
 }
 
 async function me(req, res) {
@@ -45,7 +46,7 @@ async function me(req, res) {
   try {
     const who = await A.resolve(req, res);
     const profile = who && !who.profile.banned ? who.profile : null;
-    return send(res, 200, { enabled: true, user: profile ? A.publicUser(profile) : null, paypal, deal: await dealOf(req, profile) });
+    return send(res, 200, { enabled: true, user: profile ? A.publicUser(profile) : null, paypal, ...await dealOf(req, profile) });
   } catch (e) {
     console.error('[auth]', e);
     return send(res, 200, { enabled: true, user: null, unavailable: true, paypal, deal: null });

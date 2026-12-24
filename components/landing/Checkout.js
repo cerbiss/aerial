@@ -21,9 +21,9 @@ export default function Checkout() {
   const shown = useRef(null);                                // the last order, still readable while the dialog closes
   if (pending) shown.current = pending;
   const dialog = useRef(null), emailRef = useRef(null), epicRef = useRef(null), loginRef = useRef(null);
-  const [auth, setAuth] = useState({ enabled: false, user: null, paypal: false });
+  const [auth, setAuth] = useState({ enabled: false, user: null, paypal: false, again: false });
   const { list = 0, money = String, label = '' } = shown.current || {};
-  const found = useFoundUs(linkDeal);
+  const found = useFoundUs(linkDeal, auth.again);
   const cents = found.deal ? P.off(list, found.deal.pct) : list, price = money(cents);
   const [email, setEmail] = useState('');
   const [epic, setEpic] = useState('');
@@ -59,7 +59,7 @@ export default function Checkout() {
     return () => { live = false; };
   }, [pending]);
 
-  useEffect(() => { setErr(''); }, [found.how, found.who, found.viaLink]);   // the answer changed: what was missing may not be any more
+  useEffect(() => { setErr(''); }, [found.who]);              // the name changed: what was wrong may not be any more
 
   const close = () => { const d = dialog.current; if (d && d.open) d.close(); else closeCheckout(); };
   const locked = auth.enabled && !auth.user;
